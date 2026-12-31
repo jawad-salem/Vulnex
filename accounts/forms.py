@@ -83,5 +83,7 @@ class UserPasswordChangeForm(PasswordChangeForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # On the profile page, autofocus would scroll past the profile itself.
+        self.fields['old_password'].widget.attrs.pop('autofocus', None)
         for field in self.fields.values():
             field.widget.attrs['class'] = 'form-input'

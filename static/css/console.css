@@ -13,10 +13,10 @@
 .card-link:hover { color: var(--accent-light); }
 
 /* Operator tables */
-.op-table th { padding: 10px 14px; font-size:13px; font-weight:500; background:none; color:var(--text-muted); }
+.op-table th { padding: 8px 14px; font-size:13px; font-weight:500; background:none; color:var(--text-muted); }
 .op-table tbody tr:focus-within td { background:var(--bg-hover); }
 .status-on-track { color:var(--text-secondary); font-size:14px; white-space:nowrap; }
-.op-table td { padding: 12px 14px; vertical-align: middle; }
+.op-table td { padding: 9px 14px; vertical-align: middle; }
 .op-finding { font-weight: 600; font-size: 16px; color: var(--text-primary); }
 .op-finding:hover { color: var(--accent); }
 .op-finding-sub { font-size: 14px; color: var(--text-secondary); margin-top: 1px; }

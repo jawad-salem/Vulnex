@@ -156,6 +156,7 @@
 }
 
 /* ── Form helpers ── */
+.form-help ul { padding-left: 18px; }
 .form-help {
     display: block;
     font-size: 14px;

@@ -64,7 +64,7 @@ class ReadmeScreenshots(WorkspaceBrowserChecks):
             ('11-kill-chain', reverse('engagements:attack_path_detail', args=[self.red_team.pk, self.attack_path.pk]), None),
             ('12-reports', reverse('reports:dashboard', args=[self.eng.pk]), None),
             ('13-audit-log', reverse('accounts:audit_log'), None),
-            ('14-findings-dark', reverse('vulns:list', args=[self.eng.pk]), None),
+            ('14-findings-light', reverse('vulns:list', args=[self.eng.pk]), None),
         ]
         output = ROOT / 'docs/screenshots'
         with sync_playwright() as playwright:
@@ -84,7 +84,7 @@ class ReadmeScreenshots(WorkspaceBrowserChecks):
                 if tab:
                     page.locator(f'[data-tab="{tab}"]').click()
                     expect(page.locator(f'#tab-{tab}')).to_be_visible()
-                page.evaluate('theme => { document.documentElement.dataset.theme = theme }', 'dark' if name.endswith('dark') else 'light')
+                page.evaluate('theme => { document.documentElement.dataset.theme = theme }', 'light' if name.endswith('light') else 'dark')
                 page.evaluate('document.fonts.ready')
                 page.evaluate('window.scrollTo(0, 0)')
                 self.assertFalse(page.evaluate('document.documentElement.scrollWidth > innerWidth + 1'), name)

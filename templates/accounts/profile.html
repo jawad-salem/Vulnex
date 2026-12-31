@@ -50,7 +50,7 @@
                     <label>New password</label>
                     {{ password_form.new_password1 }}
                     {% if password_form.new_password1.help_text %}
-                        <p class="muted" style="font-size:12px; margin-top:6px">{{ password_form.new_password1.help_text|safe }}</p>
+                        <div class="form-help">{{ password_form.new_password1.help_text|safe }}</div>
                     {% endif %}
                     {% for err in password_form.new_password1.errors %}<p class="field-error">{{ err }}</p>{% endfor %}
                 </div>

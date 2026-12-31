@@ -29,15 +29,15 @@ loaded in the partial that uses them.
   raw colours, so both themes stay complete. `:root[data-theme='dark']` overrides only
   the values that change.
 - **Severity owns colour:** red, orange, yellow and blue mean severity or a missed
-  deadline. The accent is aubergine; everything else is neutral.
+  deadline. The accent is cyan; everything else is a neutral steel. Dark is the default.
 - **Two signals per finding:** the score tile (`includes/score.html`) and the proof trail
   (`includes/trail.html` in rows, `includes/trail_full.html` on detail and engagement
   pages). Use these includes instead of new badges. Annotate list queries with
   `evidence_total` to avoid one query per row.
 - **State is never colour alone:** trail steps also differ by fill, outline and text for
   screen readers.
-- **Type:** Atkinson Hyperlegible Next for text and its Mono for hosts, vectors and
-  requests. Both separate 0 from O and 1 from l and I, which matters when copying a host
+- **Type:** Atkinson Hyperlegible Next for text and its Mono for scores, trail steps,
+  hosts, vectors and requests. Both separate 0 from O and 1 from l and I, which matters when copying a host
   or hash. They are self-hosted, so the CSP needs no font exception.
 - **Copy:** sentence case, no decorative labels, and the action a button names is the
   action it performs.

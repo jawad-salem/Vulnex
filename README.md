@@ -107,9 +107,9 @@ Filter further by severity, status, deadline, assignee, and retest outcome.
 
 ![Finding list with severity and proof trail](docs/screenshots/06-findings.png)
 
-The interface follows the system theme, and a toggle switches between light and dark.
+The interface is dark by default, and a toggle switches to light.
 
-![Finding list in the dark theme](docs/screenshots/14-findings-dark.png)
+![Finding list in the light theme](docs/screenshots/14-findings-light.png)
 
 <details>
 <summary>View dashboard, scope, recon, and testing screenshots</summary>

@@ -2,7 +2,7 @@
 .score { display:inline-flex; align-items:center; gap:10px; white-space:nowrap; font-size:14px; }
 .score__value {
     display:inline-grid; place-items:center; min-width:42px; height:30px; padding:0 6px; border-radius:var(--radius);
-    font-size:16px; font-weight:750; font-variant-numeric:tabular-nums; color:#fff; background:var(--info-solid);
+    font-family:var(--font-mono); font-size:16px; font-weight:700; color:#fff; background:var(--info-solid);
 }
 .score--critical .score__value { background:var(--critical-solid); }
 .score--high .score__value { background:var(--high-solid); }
@@ -14,8 +14,8 @@
 /* Compact: four lettered steps. State is shown by fill and outline, not colour alone. */
 .trail { display:inline-flex; list-style:none; }
 .trail li {
-    position:relative;     display:grid; place-items:center; width:25px; height:25px; margin-left:-1px; border:1px solid var(--border);
-    background:var(--bg-card); color:var(--text-muted); font-size:13px; font-weight:650;
+    position:relative; display:grid; place-items:center; width:25px; height:25px; margin-left:-1px; border:1px solid var(--border);
+    background:var(--bg-card); color:var(--text-muted); font-family:var(--font-mono); font-size:13px; font-weight:650;
 }
 .trail li:first-child { margin-left:0; border-radius:var(--radius) 0 0 var(--radius); }
 .trail li:last-child { border-radius:0 var(--radius) var(--radius) 0; }

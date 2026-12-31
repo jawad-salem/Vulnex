@@ -7,7 +7,7 @@
     <title>{% block title %}Vulnex{% endblock %}</title>
     <script nonce="{{ request.csp_nonce }}">
         // Set before first paint so the page never flashes in the other theme.
-        document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark';
     </script>
     <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
     {% include "includes/styles.html" %}

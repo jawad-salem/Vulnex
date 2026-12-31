@@ -1,9 +1,9 @@
 /* Application frame: sidebar, top bar and page area. */
 .layout { display:flex; min-height:100vh; }
 .sidebar {
-    --side-text:#dccbd8; --side-quiet:#b9a2b4; --side-line:#48293f;
+    --side-text:#c3d2da; --side-quiet:#8ea2ad; --side-line:#22323b;
     position:fixed; inset:0 auto 0 0; z-index:100; width:232px; overflow-y:auto;
-    display:flex; flex-direction:column; background:#2b1727; color:var(--side-text);
+    display:flex; flex-direction:column; background:#0a1115; color:var(--side-text);
 }
 .sidebar-brand { display:flex; align-items:center; gap:11px; height:64px; flex-shrink:0; padding:0 20px; color:#fff; font-size:20px; font-weight:750; letter-spacing:-.015em; }
 .sidebar-brand:hover { color:#fff; }
@@ -14,9 +14,9 @@
     border-radius:var(--radius); color:var(--side-text); font-size:15px;
 }
 .nav-item svg { flex-shrink:0; opacity:.8; }
-.nav-item:hover, .workspace-nav a:hover { background:#3a2134; color:#fff; }
-.nav-item.active, .workspace-nav a[aria-current] { background:#54304b; color:#fff; font-weight:650; }
-.sidebar :focus-visible { outline-color:#f0c9e5; outline-offset:-2px; }
+.nav-item:hover, .workspace-nav a:hover { background:#15232b; color:#fff; }
+.nav-item.active, .workspace-nav a[aria-current] { background:#17414e; color:#fff; font-weight:650; }
+.sidebar :focus-visible { outline-color:#93e2f1; outline-offset:-2px; }
 .workspace-context { margin:0 10px; padding:14px 0 12px; border-top:1px solid var(--side-line); }
 .workspace-context__name { display:block; padding:0 10px; color:#fff; font-weight:650; line-height:1.35; overflow-wrap:anywhere; }
 .workspace-context__name:hover { color:#fff; text-decoration:underline; }
@@ -99,5 +99,5 @@
     transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
 .topbar-icon:hover { color: var(--text-primary); background: var(--bg-tertiary); border-color: var(--border-light); }
-.avatar-sm { width:26px; height:26px; display:grid; place-items:center; border-radius:var(--radius); background:#dba4cd; color:#2b1727; font-size:12px; font-weight:700; }
+.avatar-sm { width:26px; height:26px; display:grid; place-items:center; border-radius:var(--radius); background:#5fd0e6; color:#0a1115; font-size:12px; font-weight:700; }
 .page-body { padding: 12px 32px 56px; }
