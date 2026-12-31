@@ -1,8 +1,16 @@
 from django import forms
 from .models import ReconScan, DiscoveredHost, ScheduledScan, ScanPipeline
+from .scanners import parse_ports
+from .services import _port_key
 
 
 class ReconScanForm(forms.ModelForm):
+    ports = forms.CharField(
+        required=False, max_length=500, label='Ports',
+        widget=forms.TextInput(attrs={'placeholder': 'e.g. 22, 443, 8000-8100'}),
+        help_text='Port scan only. Leave empty for the common ports.',
+    )
+
     class Meta:
         model = ReconScan
         fields = ['scan_type', 'target']
@@ -22,6 +30,14 @@ class ReconScanForm(forms.ModelForm):
             scan_type.choices = choices
         for field in self.fields.values():
             field.widget.attrs.setdefault('class', 'form-input')
+
+
+    def clean_ports(self):
+        try:
+            parse_ports(self.cleaned_data['ports'])
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc))
+        return self.cleaned_data['ports'].strip()
 
 
 class NmapImportForm(forms.Form):
@@ -69,8 +85,9 @@ class DiscoveredHostForm(forms.ModelForm):
             'notes': forms.Textarea(attrs={'rows': 3, 'placeholder': 'Additional notes about this host...'}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, engagement=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.engagement = engagement or (self.instance.engagement if self.instance.pk else None)
         for field in self.fields.values():
             field.widget.attrs.setdefault('class', 'form-input')
 
@@ -92,34 +109,32 @@ class DiscoveredHostForm(forms.ModelForm):
             # Technologies
             self.fields['techs_text'].initial = ', '.join(self.instance.technologies)
 
+    def clean_hostname(self):
+        hostname = self.cleaned_data['hostname'].strip()
+        taken = DiscoveredHost.objects.filter(engagement=self.engagement, hostname__iexact=hostname)
+        if self.engagement and taken.exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError('This engagement already has a host with this name.')
+        return hostname
+
+    def clean_ports_text(self):
+        """Parse 'port/protocol service' lines, keeping details the form does not show."""
+        known = {_port_key(port): port for port in self.instance.ports if isinstance(port, dict)}
+        ports = {}
+        for line in filter(None, map(str.strip, self.cleaned_data['ports_text'].splitlines())):
+            address, _, service = line.partition(' ')
+            number, _, protocol = address.partition('/')
+            protocol = protocol.lower() or 'tcp'
+            if not number.isdecimal() or not 1 <= int(number) <= 65535 or protocol not in ('tcp', 'udp', 'sctp'):
+                raise forms.ValidationError(f'"{line[:60]}" is not a port. Write it like 443/tcp https.')
+            key = int(number), protocol
+            ports[key] = {**known.get(key, {}), 'port': key[0], 'protocol': protocol,
+                          'service': service.strip() or 'unknown', 'state': 'open'}
+        self.cleaned_data['ports'] = list(ports.values())
+        return self.cleaned_data['ports_text']
+
     def save(self, commit=True):
         instance = super().save(commit=False)
-
-        # Parse ports from text
-        ports = []
-        for line in self.cleaned_data.get('ports_text', '').strip().splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            parts = line.split(None, 1)
-            port_proto = parts[0]
-            service = parts[1] if len(parts) > 1 else 'unknown'
-
-            if '/' in port_proto:
-                port_num, proto = port_proto.split('/', 1)
-            else:
-                port_num, proto = port_proto, 'tcp'
-
-            try:
-                ports.append({
-                    'port': int(port_num),
-                    'protocol': proto,
-                    'service': service,
-                    'state': 'open',
-                })
-            except ValueError:
-                continue
-        instance.ports = ports
+        instance.ports = self.cleaned_data['ports']
 
         # Parse technologies from text
         techs_raw = self.cleaned_data.get('techs_text', '')

@@ -223,6 +223,11 @@ CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
 
+# Internal pentests: let scans reach 10/8, 172.16/12 and 192.168/16 addresses that
+# an engagement lists by IP or CIDR. Off by default, because it lets engagement
+# leads probe the network this server is on, including its own database.
+SCAN_ALLOW_PRIVATE_TARGETS = os.environ.get('SCAN_ALLOW_PRIVATE_TARGETS', 'False').lower() == 'true'
+
 # ── Credentials vault ──
 # VAULT_MASTER_KEY must be a Fernet key (32 bytes, base64url-encoded).
 # Generate one with:

@@ -18,6 +18,7 @@ class ReconScan(models.Model):
         RUNNING = 'running', 'Running'
         COMPLETED = 'completed', 'Completed'
         FAILED = 'failed', 'Failed'
+        CANCELLED = 'cancelled', 'Cancelled'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     engagement = models.ForeignKey(Engagement, on_delete=models.CASCADE, related_name='scans')
@@ -57,9 +58,20 @@ class ReconScan(models.Model):
 
     @property
     def result_count(self):
-        if isinstance(self.parsed_results, list):
-            return len(self.parsed_results)
-        return 0
+        """How many things were found: ports, paths, names or records."""
+        total = 0
+        for result in self.parsed_results if isinstance(self.parsed_results, list) else []:
+            if 'ports' in result:
+                total += len(result['ports'])
+            elif 'directories' in result:
+                total += len(result['directories'])
+            elif 'note' not in result and result.get('type') not in ('INFO', 'CHECK'):
+                total += 1
+        return total
+
+    @property
+    def is_active(self):
+        return self.status in (self.Status.PENDING, self.Status.RUNNING)
 
 
 class DiscoveredHost(models.Model):
@@ -122,28 +134,30 @@ class ScanPipeline(models.Model):
         PENDING = 'pending', 'Pending'
         RUNNING = 'running', 'Running'
         COMPLETED = 'completed', 'Completed'
+        PARTIAL = 'partial', 'Finished with errors'
         FAILED = 'failed', 'Failed'
+        CANCELLED = 'cancelled', 'Cancelled'
 
     PIPELINE_PRESETS = {
         'full_recon': {
             'name': 'Full Recon',
             'steps': ['subdomain', 'port_scan', 'tech_detect', 'dir_brute'],
-            'description': 'Subdomain enum → Port scan → Tech detect → Dir bruteforce',
+            'description': 'Find subdomains, then scan ports, detect technology and look for exposed paths on each',
         },
         'web_recon': {
             'name': 'Web Recon',
             'steps': ['tech_detect', 'dir_brute'],
-            'description': 'Technology detection → Directory bruteforce',
+            'description': 'Detect technology, then look for exposed paths',
         },
         'network_recon': {
             'name': 'Network Recon',
             'steps': ['dns_enum', 'port_scan', 'whois'],
-            'description': 'DNS enumeration → Port scan → WHOIS lookup',
+            'description': 'Read DNS records, scan ports, then look up the registration',
         },
         'subdomain_deep': {
             'name': 'Subdomain Deep Dive',
             'steps': ['subdomain', 'port_scan', 'tech_detect'],
-            'description': 'Subdomain enum → Port scan discovered hosts → Tech detect',
+            'description': 'Find subdomains, then scan ports and detect technology on each',
         },
     }
 
@@ -172,10 +186,14 @@ class ScanPipeline(models.Model):
         return f"{self.name} — {self.target}"
 
     @property
+    def is_active(self):
+        return self.status in (self.Status.PENDING, self.Status.RUNNING)
+
+    @property
     def progress_percent(self):
         if not self.steps:
             return 0
-        if self.status == 'completed':
+        if self.status in ('completed', 'partial'):
             return 100
         return int((self.current_step / len(self.steps)) * 100)
 
@@ -183,3 +201,12 @@ class ScanPipeline(models.Model):
     def total_results(self):
         return sum(self.results_summary.get(step, {}).get('count', 0) for step in self.steps)
 
+
+def _remove_periodic_task(sender, instance, **kwargs):
+    """Also runs when an engagement is deleted, so no schedule is left behind."""
+    if instance.periodic_task_name:
+        from django_celery_beat.models import PeriodicTask
+        PeriodicTask.objects.filter(name=instance.periodic_task_name).delete()
+
+
+models.signals.post_delete.connect(_remove_periodic_task, sender=ScheduledScan)

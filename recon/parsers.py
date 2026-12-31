@@ -3,15 +3,22 @@ Parsers for recon tool outputs.
 Each parser returns a list of dicts suitable for creating DiscoveredHost records.
 """
 import gzip
+import io
 # Use defusedxml to protect against XXE, billion laughs, and quadratic blowup attacks
 import defusedxml.ElementTree as ET
+
+MAX_UNPACKED = 50 * 1024 * 1024
 
 
 def parse_nmap_xml_to_hosts(content: bytes) -> list[dict]:
     """Parse Nmap XML output into discovered host records with ports."""
     # Handle gzipped files
     if content[:2] == b'\x1f\x8b':
-        content = gzip.decompress(content)
+        # A tiny gzip file can unpack to gigabytes, so stop at a limit.
+        with gzip.GzipFile(fileobj=io.BytesIO(content)) as archive:
+            content = archive.read(MAX_UNPACKED + 1)
+        if len(content) > MAX_UNPACKED:
+            raise ValueError('The unpacked file is larger than 50 MB.')
 
     # Strip any BOM variants
     for bom in (b'\xef\xbb\xbf', b'\xff\xfe', b'\xfe\xff', b'\x00'):
@@ -43,7 +50,8 @@ def parse_nmap_xml_to_hosts(content: bytes) -> list[dict]:
         if status_el is not None and status_el.get('state') != 'up':
             continue
 
-        addr_el = host_el.find('address')
+        # Local scans list the MAC address too, sometimes first.
+        addr_el = next((el for el in host_el.findall('address') if el.get('addrtype', 'ipv4') != 'mac'), None)
         if addr_el is None:
             continue
         ip = addr_el.get('addr', '')

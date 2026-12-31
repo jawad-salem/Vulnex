@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}{{ scan.get_scan_type_display }} — {{ scan.target }} — Vulnex{% endblock %}
 {% block breadcrumbs %}
 <nav class="breadcrumbs">
@@ -20,7 +21,15 @@
         </p>
     </div>
     <div class="btn-group">
-        <a href="{% url 'recon:scan_delete' scan.pk %}" class="btn btn-danger">Delete</a>
+        {% if can_edit and scan.is_active %}
+        <form method="post" action="{% url 'recon:scan_cancel' scan.pk %}">{% csrf_token %}<button type="submit" class="btn">Cancel scan</button></form>
+        {% elif can_edit %}
+        <form method="post" action="{% url 'recon:start_scan' engagement.pk %}">{% csrf_token %}
+            <input type="hidden" name="scan_type" value="{{ scan.scan_type }}"><input type="hidden" name="target" value="{{ scan.target }}">
+            {% if scan.options.ports %}<input type="hidden" name="ports" value="{{ scan.options.ports }}">{% endif %}
+            <button type="submit" class="btn">Run again</button></form>
+        {% endif %}
+        {% if can_edit %}        <a href="{% url 'recon:scan_delete' scan.pk %}" class="btn btn-danger">Delete</a>{% endif %}
         <a href="{% url 'recon:dashboard' scan.engagement.pk %}" class="btn">Back to recon</a>
     </div>
 </div>
@@ -44,8 +53,35 @@
     </div>
 </div>
 
+{% if scan.is_active %}<div class="alert alert-info mb-4" role="status">This page refreshes by itself until the scan ends.</div>{% endif %}
+
 <div class="grid-3">
     <div>
+        {% if leads %}
+        <section class="card">
+            <h2 class="card-title mb-2">Worth checking</h2>
+            <p class="text-secondary text-sm mb-3">Create a draft finding from a result. The scan output is attached as evidence, and the draft still needs your confirmation and a review.</p>
+            <ul class="scan-leads">
+                {% for lead in leads %}
+                <li>
+                    <span class="badge badge-{{ lead.severity }}">{{ lead.severity|title }}</span>
+                    <div class="scan-lead-text">
+                        <div>{{ lead.title }}</div>
+                        <div class="text-mono text-xs text-secondary">{{ lead.url|default:lead.host }}{% if lead.detail %}, {{ lead.detail }}{% endif %}</div>
+                    </div>
+                    {% if lead.finding %}
+                    <a class="btn btn-sm" href="{% url 'vulns:detail' lead.finding.pk %}">Open finding</a>
+                    {% elif can_edit %}
+                    <form method="post" action="{% url 'recon:scan_to_finding' scan.pk %}">
+                        {% csrf_token %}<input type="hidden" name="lead" value="{{ lead.id }}">
+                        <button type="submit" class="btn btn-sm">Create finding<span class="sr-only">: {{ lead.title }}</span></button>
+                    </form>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% endif %}
         <!-- Parsed results -->
         <div class="card">
             <h2 class="card-title mb-4">Results</h2>
@@ -93,7 +129,11 @@
                     </div>
                     {% endif %}
 
-                    {# Security notes #}
+                    {% if result.url and not result.directories %}
+                    <div class="text-sm mt-1"><span class="text-mono text-break">{{ result.url }}</span> answered {{ result.http_status }}{% if result.redirects_to %} and redirects to <span class="text-mono text-break">{{ result.redirects_to }}</span>{% endif %}</div>
+                    {% endif %}
+
+                    {# Security notes, on scans from earlier versions #}
                     {% if result.security_notes %}
                     <div class="mt-3">
                         <div class="detail-label mb-2">Security Notes</div>
@@ -159,6 +199,8 @@
                     {% endif %}
                 </div>
                 {% endfor %}
+            {% elif scan.is_active %}
+            <p class="text-secondary text-sm">Waiting for results.</p>
             {% else %}
             <p class="text-secondary text-sm">No results.</p>
             {% endif %}
@@ -213,3 +255,5 @@
     </div>
 </div>
 {% endblock %}
+
+{% block extra_js %}{% if scan.is_active %}<script src="{% static 'js/auto-refresh.js' %}"></script>{% endif %}{% endblock %}

@@ -19,7 +19,7 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"/></svg>
             Refresh
         </a>
-        <button type="button" class="btn btn-primary" data-toggle-panel="newscanPanel" aria-expanded="false" aria-controls="newscanPanel">New scan</button>
+        {% if can_edit %}<button type="button" class="btn btn-primary" data-toggle-panel="newscanPanel" aria-expanded="false" aria-controls="newscanPanel">New scan</button>{% endif %}
     </div>
 </div>
 
@@ -33,7 +33,7 @@
 
 <!-- Collapsible "New scan" panel (revealed by the New scan button) -->
 <div class="newscan-panel" id="newscanPanel" hidden>
-    <p class="scan-scope-help">Scans require confirmed scope. Use one hostname or IPv4 address. Hosts must be explicitly in scope; use *.example.com to include subdomains. Exclusions take precedence. URL-only or port-limited scope cannot authorize these host-wide scanners. <a href="{% url 'engagements:detail' engagement.pk %}#scope">Review scope</a></p>
+    <p class="scan-scope-help">Scans require confirmed scope. Use one hostname or IPv4 address. Hosts must be explicitly in scope; use *.example.com to include subdomains. Exclusions take precedence, and nothing runs outside the engagement dates. URL-only or port-limited scope cannot authorize these host-wide scanners. <a href="{% url 'engagements:detail' engagement.pk %}#scope">Review scope</a></p>
     <div class="grid-2">
         <div class="card">
             <h2 class="card-title mb-4">Single scan</h2>
@@ -41,6 +41,7 @@
                 {% csrf_token %}
                 <div class="form-group"><label for="{{ scan_form.scan_type.id_for_label }}">Scan type</label>{{ scan_form.scan_type }}</div>
                 <div class="form-group"><label for="{{ scan_form.target.id_for_label }}">Target</label>{{ scan_form.target }}</div>
+                <div class="form-group"><label for="{{ scan_form.ports.id_for_label }}">Ports</label>{{ scan_form.ports }}<span class="form-help">{{ scan_form.ports.help_text }}</span></div>
                 <button type="submit" class="btn btn-primary">Start scan</button>
             </form>
         </div>
@@ -100,15 +101,32 @@
 
     <!-- Scan jobs -->
     <div class="tab-panel" id="tab-scans" role="tabpanel">
+        {% if pipelines %}
+        <div class="card mb-4">
+            <h2 class="card-title mb-3">Pipelines</h2>
+            <div class="table-wrap"><table class="op-table">
+                <thead><tr><th>Pipeline</th><th>Target</th><th>Status</th><th>Started</th></tr></thead>
+                <tbody>
+                {% for pipeline in pipelines %}
+                <tr class="row-link" data-href="{% url 'recon:pipeline_detail' engagement.pk pipeline.pk %}">
+                    <td class="op-finding">{{ pipeline.name }}</td>
+                    <td class="text-mono text-sm">{{ pipeline.target|truncatechars:34 }}</td>
+                    <td><span class="badge badge-{{ pipeline.status }}">{{ pipeline.get_status_display }}</span></td>
+                    <td class="text-sm text-secondary">{{ pipeline.created_at|date:"M d, H:i" }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+        </div>
+        {% endif %}
         <div class="card">
             {% if scans %}
             <div class="table-wrap"><table class="op-table">
-                <thead><tr><th>Scan</th><th>Tool</th><th>Target</th><th>Status</th><th>Results</th><th>Duration</th></tr></thead>
+                <thead><tr><th>Scan</th><th>Target</th><th>Status</th><th>Results</th><th>Duration</th></tr></thead>
                 <tbody>
                 {% for scan in scans|slice:":40" %}
                 <tr class="row-link" data-href="{% url 'recon:scan_detail' scan.pk %}">
                     <td class="op-finding">{{ scan.get_scan_type_display }}</td>
-                    <td><span class="chip chip-mono">{% if scan.scan_type == 'port_scan' %}nmap{% elif scan.scan_type == 'subdomain' %}subfinder{% elif scan.scan_type == 'tech_detect' %}httpx{% elif scan.scan_type == 'dir_brute' %}ffuf{% elif scan.scan_type == 'dns_enum' %}dnsx{% elif scan.scan_type == 'whois' %}whois{% else %}vulnex{% endif %}</span></td>
                     <td class="text-mono text-sm">{{ scan.target|truncatechars:34 }}</td>
                     <td><span class="sig {% if scan.status == 'completed' %}sig--green{% elif scan.status == 'running' %}sig--blue{% elif scan.status == 'failed' %}sig--red{% else %}sig--gray{% endif %}">{{ scan.get_status_display }}</span></td>
                     <td class="text-mono">{{ scan.result_count }}</td>
@@ -125,6 +143,7 @@
 
     <!-- Schedule -->
     <div class="tab-panel" id="tab-schedule" role="tabpanel">
+        {% if not schedules_run %}<div class="alert alert-warning mb-4">Schedules will not run on this server yet. They need Redis, a Celery worker and Celery beat.</div>{% endif %}
         <div class="grid-2">
             <div class="card">
                 <h2 class="card-title mb-4">Schedule recurring scan</h2>

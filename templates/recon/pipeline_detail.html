@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load recon_tags %}
+{% load recon_tags static %}
 {% block title %}Pipeline: {{ pipeline.name }} — Vulnex{% endblock %}
 {% block breadcrumbs %}
 <nav class="breadcrumbs">
@@ -20,7 +20,11 @@
             Target: <span class="text-mono">{{ pipeline.target }}</span>, <span class="badge badge-{{ pipeline.status }}">{{ pipeline.get_status_display }}</span>
         </p>
     </div>
+    {% if can_edit and pipeline.is_active %}
+    <form method="post" action="{% url 'recon:pipeline_cancel' engagement.pk pipeline.pk %}">{% csrf_token %}<button type="submit" class="btn">Cancel pipeline</button></form>
+    {% endif %}
 </div>
+{% if pipeline.is_active %}<div class="alert alert-info mb-4" role="status">This page refreshes by itself until the pipeline ends.</div>{% endif %}
 
 <div class="grid-2">
     <div>
@@ -46,7 +50,7 @@
                     <span class="text-mono text-sm">
                         {% with step_info=pipeline.results_summary|dictget:step %}
                             {% if step_info %}
-                                {{ step_info.targets_scanned }} scanned, {{ step_info.count }} results
+                                {{ step_info.targets_scanned }} scanned, {{ step_info.count }} results{% if step_info.failed %}, {{ step_info.failed }} failed{% endif %}
                             {% endif %}
                         {% endwith %}
                     </span>
@@ -91,7 +95,7 @@
 
         {% if pipeline.error_message %}
         <div class="card" style="border-left:3px solid var(--danger)">
-            <h2 class="card-title mb-2">Error</h2>
+            <h2 class="card-title mb-2">What went wrong</h2>
             <pre class="text-sm" style="white-space:pre-wrap;color:var(--danger)">{{ pipeline.error_message }}</pre>
         </div>
         {% endif %}
@@ -161,3 +165,5 @@
     </div>
 </div>
 {% endblock %}
+
+{% block extra_js %}{% if pipeline.is_active %}<script src="{% static 'js/auto-refresh.js' %}"></script>{% endif %}{% endblock %}

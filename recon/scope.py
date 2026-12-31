@@ -8,6 +8,9 @@ expansion of an IP allowlist to arbitrary hostnames is performed.
 from ipaddress import ip_address, ip_network
 from urllib.parse import urlsplit
 import re
+
+from django.utils import timezone
+
 from engagements.models import Engagement
 
 
@@ -88,6 +91,13 @@ class ScanScope:
             raise ScopeViolation('Confirm and lock the engagement scope before running scans.')
         if engagement.status in ('completed', 'cancelled'):
             raise ScopeViolation('Scans are disabled for completed or cancelled engagements.')
+        today = timezone.localdate()
+        start, end = getattr(engagement, 'start_date', None), getattr(engagement, 'end_date', None)
+        if start and today < start:
+            raise ScopeViolation(f'Testing is authorized from {start:%B %d, %Y}. Change the engagement dates if that is wrong.')
+        if end and today > end:
+            raise ScopeViolation(f'The testing window ended on {end:%B %d, %Y}. Extend the engagement dates to scan again.')
+
         def rules(text):
             return [parse_rule(line) for line in text.splitlines() if line.strip() and not line.strip().startswith('#')]
         self.allowed = rules(engagement.in_scope)
@@ -102,6 +112,10 @@ class ScanScope:
         if not any(matches(rule, host) for rule in self.allowed):
             raise ScopeViolation(f'Target is not authorized for host-wide scanning: {host}. URL-only scope does not authorize all ports and paths.')
         return host
+
+    def lists_address(self, address):
+        """Is this address itself in scope, by IP or CIDR?"""
+        return any(rule[0] == 'network' and matches(rule, address) for rule in self.allowed)
 
     def check_address(self, host, address):
         self.check(host)
