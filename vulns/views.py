@@ -20,13 +20,15 @@ from .forms import (
     FindingCommentForm, FindingMergeForm, CsvImportForm,
 )
 from .services.imports import (
-    PARSERS,
-    IMPORT_PREVIEW_LIMIT,
     CSV_IMPORT_COLUMNS,
     CSV_IMPORT_REQUIRED,
+    IMPORT_PREVIEW_LIMIT,
+    TOOL_NAMES,
+    ImportFormatError,
     classify_import,
     commit_import,
     parse_csv_findings,
+    parse_upload,
 )
 from .services.merge import merge_findings
 from .services.retest import record_retest
@@ -590,16 +592,11 @@ def tool_import(request, engagement_pk):
             messages.error(request, 'Import preview expired. Please re-upload.')
             return redirect('vulns:import', engagement_pk=engagement.pk)
         tool = pending['tool']
-        new_items = pending['new']
-        created = commit_import(engagement, request.user,tool, new_items)
-        ActivityLog.objects.create(
-            engagement=engagement, user=request.user,
-            action=f'Imported {created} findings from {tool.capitalize()}',
-        )
+        created, skipped = commit_import(engagement, request.user, tool, pending['new'])
         messages.success(
             request,
-            f'Imported {created} findings from {tool.capitalize()}. '
-            f'{pending["skipped"]} duplicate(s) skipped.',
+            f'Imported {len(created)} findings from {TOOL_NAMES[tool]}. '
+            f'{pending["skipped"] + skipped} duplicate(s) skipped.',
         )
         return redirect('vulns:list', engagement_pk=engagement_pk)
 
@@ -611,12 +608,15 @@ def tool_import(request, engagement_pk):
             preview = form.cleaned_data.get('preview', False)
             content = request.FILES['file'].read()
             try:
-                findings_data = PARSERS[tool](content)
-            except Exception as e:
-                messages.error(request, f'Import failed: {str(e)}')
+                findings_data, _ = parse_upload(tool, content)
+            except ImportFormatError as exc:
+                messages.error(request, f'Nothing was imported. {exc}')
+                return redirect('vulns:import', engagement_pk=engagement_pk)
+            if not findings_data:
+                messages.info(request, 'The file is valid but contains no findings.')
                 return redirect('vulns:import', engagement_pk=engagement_pk)
 
-            new_items, dup_items = classify_import(engagement,findings_data)
+            new_items, dup_items = classify_import(engagement, findings_data)
 
             if preview:
                 if len(new_items) + len(dup_items) > IMPORT_PREVIEW_LIMIT:
@@ -634,17 +634,13 @@ def tool_import(request, engagement_pk):
                 }
                 return render(request, 'vulns/import_preview.html', {
                     'engagement': engagement,
-                    'tool': tool,
+                    'tool': TOOL_NAMES[tool],
                     'new_items': new_items,
                     'dup_items': dup_items,
                 })
 
-            created = commit_import(engagement, request.user,tool, new_items)
-            ActivityLog.objects.create(
-                engagement=engagement, user=request.user,
-                action=f'Imported {created} findings from {tool.capitalize()}',
-            )
-            msg = f'Imported {created} findings from {tool.capitalize()}.'
+            created, _ = commit_import(engagement, request.user, tool, new_items)
+            msg = f'Imported {len(created)} findings from {TOOL_NAMES[tool]}.'
             if dup_items:
                 msg += f' {len(dup_items)} duplicate(s) skipped.'
             messages.success(request, msg)
@@ -681,16 +677,11 @@ def finding_import_csv(request, engagement_pk):
         if not pending or pending.get('engagement') != str(engagement.pk):
             messages.error(request, 'CSV import preview expired. Please re-upload.')
             return redirect('vulns:import_csv', engagement_pk=engagement.pk)
-        new_items = pending['new']
-        created = commit_import(engagement, request.user,'csv', new_items)
-        ActivityLog.objects.create(
-            engagement=engagement, user=request.user,
-            action=f'Imported {created} findings from CSV',
-        )
+        created, skipped = commit_import(engagement, request.user, 'csv', pending['new'])
         messages.success(
             request,
-            f'Imported {created} findings from CSV. '
-            f'{pending["skipped"]} duplicate(s) skipped, '
+            f'Imported {len(created)} findings from CSV. '
+            f'{pending["skipped"] + skipped} duplicate(s) skipped, '
             f'{pending["errored"]} row(s) had errors and were skipped.',
         )
         return redirect('vulns:list', engagement_pk=engagement_pk)
@@ -712,7 +703,7 @@ def finding_import_csv(request, engagement_pk):
                     'required': sorted(CSV_IMPORT_REQUIRED),
                 })
 
-            new_items, dup_items = classify_import(engagement,rows)
+            new_items, dup_items = classify_import(engagement, rows)
 
             if preview:
                 if len(new_items) + len(dup_items) > IMPORT_PREVIEW_LIMIT:
@@ -746,12 +737,8 @@ def finding_import_csv(request, engagement_pk):
                         f'… and {len(row_errors) - 10} more row error(s) skipped.',
                     )
 
-            created = commit_import(engagement, request.user,'csv', new_items)
-            ActivityLog.objects.create(
-                engagement=engagement, user=request.user,
-                action=f'Imported {created} findings from CSV',
-            )
-            msg = f'Imported {created} findings from CSV.'
+            created, _ = commit_import(engagement, request.user, 'csv', new_items)
+            msg = f'Imported {len(created)} findings from CSV.'
             if dup_items:
                 msg += f' {len(dup_items)} duplicate(s) skipped.'
             if row_errors:

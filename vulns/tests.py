@@ -985,7 +985,7 @@ class NessusParserTests(TestCase):
         self.assertEqual(tls['cwe_id'], 'CWE-327')
         self.assertIn('CVE-2011-3389', tls['references'])
         self.assertEqual(meta['severity'], 'info')
-        self.assertNotIn('port', meta)  # port 0 is dropped
+        self.assertIsNone(meta['port'])  # port 0 is dropped
 
 
 class ZapParserTests(TestCase):
@@ -1434,7 +1434,7 @@ class ToolImportPreviewTests(TestCase):
         resp = self._upload(payload, preview=True)
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(Finding.objects.count(), 0)
-        self.assertContains(resp, 'Confirm')
+        self.assertContains(resp, 'Import 1 finding')
 
     def test_confirm_commits_pending(self):
         payload = b'[{"templateID":"x","info":{"name":"XSS","severity":"high","description":"d"},"host":"h"}]'
@@ -1526,7 +1526,7 @@ class CsvImportTests(TestCase):
         self.assertEqual(f.port, 5432)
         self.assertEqual(f.endpoint, '/api/login')
         self.assertEqual(f.parameter, 'id')
-        self.assertEqual(f.tool_source, 'Csv')
+        self.assertEqual(f.tool_source, 'CSV')
 
     def test_row_errors_reported_in_preview(self):
         # Row 2 valid, row 3 bad severity, row 4 bad port.

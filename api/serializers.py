@@ -12,7 +12,9 @@ from credentials.models import Credential
 from engagements.models import Engagement
 from recon.models import DiscoveredHost
 from reports.models import Report
+from vulns.forms import ToolImportForm
 from vulns.models import Evidence, Finding, RetestAttempt
+from vulns.services.imports import TOOL_CHOICES
 
 
 class MFAAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -180,6 +182,25 @@ class RetestAttemptSerializer(serializers.ModelSerializer):
         if value > timezone.localdate():
             raise serializers.ValidationError('The retest date cannot be in the future.')
         return value
+
+
+class ImportSerializer(serializers.Serializer):
+    tool = serializers.ChoiceField(choices=[*TOOL_CHOICES, ('csv', 'CSV')])
+    file = serializers.FileField()
+    dry_run = serializers.BooleanField(default=False, help_text='Report what would be created without saving it.')
+
+    def validate_file(self, value):
+        if value.size > ToolImportForm.MAX_FILE_SIZE:
+            raise serializers.ValidationError('Imports must be 10 MB or smaller.')
+        return value
+
+
+class ImportResultSerializer(serializers.Serializer):
+    created = serializers.IntegerField()
+    would_create = serializers.IntegerField(help_text='Only counted for a dry run.')
+    duplicates = serializers.IntegerField()
+    findings = serializers.ListField(child=serializers.UUIDField(), help_text='The new findings.')
+    errors = serializers.ListField(child=serializers.DictField(), help_text='CSV rows that were skipped, with the reason.')
 
 
 class EvidenceSerializer(serializers.ModelSerializer):

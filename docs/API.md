@@ -99,6 +99,7 @@ endpoints use the resource's UUID.
 | DELETE | `/api/v1/engagements/{id}/`                | Delete (lead / admin)              |
 | GET    | `/api/v1/engagements/{id}/findings/`       | List findings on this engagement   |
 | POST   | `/api/v1/engagements/{id}/findings/`       | Create a finding under it          |
+| POST   | `/api/v1/engagements/{id}/import/`         | Import a scanner export            |
 
 ### Findings
 
@@ -169,6 +170,26 @@ curl -X POST https://HOST/api/v1/findings/ \
     "description":"..."
   }'
 ```
+
+### Import scanner output from CI
+
+```bash
+curl -X POST https://HOST/api/v1/engagements/<id>/import/ \
+  -H "Authorization: ApiKey vlnx_..." \
+  -F tool=sarif -F file=@trivy.sarif
+```
+
+`tool` is `nuclei`, `nikto`, `burp`, `nessus`, `zap`, `semgrep`, `sarif` or `csv`. Add
+`-F dry_run=true` to see the counts without saving. Findings with the same title, host,
+port, endpoint and parameter are skipped, so a scheduled job can send the same file again.
+The answer is 201 when something was created and 200 when everything was already known:
+
+```json
+{"created": 2, "would_create": 0, "duplicates": 5, "findings": ["<uuid>", "<uuid>"], "errors": []}
+```
+
+Everything arrives as a draft. A file that does not match `tool` returns 400 and changes nothing.
+Give the CI job its own account with the pentester role on that engagement only.
 
 ### Attach evidence (multipart)
 

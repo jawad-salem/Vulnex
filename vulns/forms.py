@@ -2,6 +2,7 @@ from django import forms
 from django.utils import timezone
 from .models import Finding, Evidence, FindingComment, RetestAttempt
 from recon.models import DiscoveredHost
+from .services.imports import TOOL_CHOICES
 
 
 class FindingForm(forms.ModelForm):
@@ -181,18 +182,10 @@ class ToolImportForm(forms.Form):
             raise forms.ValidationError('Scanner imports must be 10 MB or smaller.')
         return upload
 
-    TOOL_CHOICES = [
-        ('nuclei', 'Nuclei JSON'),
-        ('nikto', 'Nikto JSON'),
-        ('burp', 'Burp Suite XML (issues export)'),
-        ('nessus', 'Nessus XML (.nessus v2)'),
-        ('zap', 'OWASP ZAP JSON'),
-        ('semgrep', 'Semgrep JSON (SAST)'),
-    ]
     tool = forms.ChoiceField(choices=TOOL_CHOICES)
     file = forms.FileField()
     preview = forms.BooleanField(
-        required=False, initial=False,
+        required=False, initial=True,
         help_text='Show a preview of new vs duplicate entries before importing.',
     )
 

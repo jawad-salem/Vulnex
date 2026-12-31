@@ -14,7 +14,7 @@
     <div>
         <h1 class="page-title">Import preview</h1>
         <p class="page-subtitle">
-            {{ tool|capfirst }}, {{ new_items|length }} new, {{ dup_items|length }} duplicate(s)
+            {{ tool }}, {{ new_items|length }} new, {{ dup_items|length }} duplicate(s)
         </p>
     </div>
     <a href="{% url 'vulns:import' engagement.pk %}" class="btn">Cancel</a>
@@ -71,7 +71,7 @@
     {% csrf_token %}
     <input type="hidden" name="confirm_import" value="1">
     {% if new_items %}
-    <button type="submit" class="btn btn-primary">Confirm — import {{ new_items|length }} finding(s)</button>
+    <button type="submit" class="btn btn-primary">Import {{ new_items|length }} finding{{ new_items|length|pluralize }}</button>
     {% else %}
     <button type="submit" class="btn" disabled>Nothing to import</button>
     {% endif %}

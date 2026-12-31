@@ -4,6 +4,7 @@ list results for non-admins are filtered to engagements the caller belongs to.
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied, ValidationError as DjangoValidationError
 from rest_framework.exceptions import ValidationError
 from vulns.services.audit import record_finding_deletion
+from vulns.services.imports import ImportFormatError, classify_import, commit_import, parse_upload
 from vulns.services.retest import record_retest
 from vulns.services.workflow import visible_findings, transition_review
 from drf_spectacular.utils import extend_schema
@@ -13,6 +14,7 @@ from django.views.decorators.cache import never_cache
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from accounts.models import AuditLog
@@ -34,6 +36,8 @@ from .serializers import (
     EngagementSerializer,
     EvidenceSerializer,
     FindingSerializer,
+    ImportResultSerializer,
+    ImportSerializer,
     ReportSerializer,
     RetestAttemptSerializer,
     ReviewActionSerializer,
@@ -87,6 +91,35 @@ class EngagementViewSet(viewsets.ModelViewSet):
         ser.is_valid(raise_exception=True)
         finding = ser.save(found_by=request.user)
         return Response(FindingSerializer(finding).data, status=status.HTTP_201_CREATED)
+
+
+    @extend_schema(request={'multipart/form-data': ImportSerializer}, responses={200: ImportResultSerializer, 201: ImportResultSerializer})
+    @action(detail=True, methods=['post'], url_path='import', parser_classes=[MultiPartParser])
+    def import_findings(self, request, pk=None):
+        """Import a scanner export, for example from a CI job.
+
+        Findings that already exist are skipped, so the same job can run daily.
+        Nothing is approved: imported findings are drafts.
+        """
+        engagement = self.get_object()
+        if not engagement.user_can_edit(request.user):
+            raise PermissionDenied('You do not have edit permissions on this engagement.')
+        payload = ImportSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        tool = payload.validated_data['tool']
+        try:
+            rows, row_errors = parse_upload(tool, payload.validated_data['file'].read())
+        except ImportFormatError as exc:
+            raise ValidationError({'file': [str(exc)]})
+        if payload.validated_data['dry_run']:
+            new, duplicates = classify_import(engagement, rows)
+            result = {'created': 0, 'would_create': len(new), 'duplicates': len(duplicates), 'findings': []}
+        else:
+            created, skipped = commit_import(engagement, request.user, tool, rows)
+            result = {'created': len(created), 'would_create': 0, 'duplicates': skipped,
+                      'findings': [str(finding.pk) for finding in created]}
+        return Response({**result, 'errors': row_errors},
+                        status=status.HTTP_201_CREATED if result['created'] else status.HTTP_200_OK)
 
 
 class FindingViewSet(viewsets.ModelViewSet):

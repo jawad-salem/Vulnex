@@ -40,9 +40,7 @@
             </div>
 
             <p class="muted import-note">
-                Max file size is governed by your server's upload limit. Files
-                are parsed in-memory; nothing is stored until findings are
-                created.
+                Up to 10 MB. The file itself is not kept, only the findings in it.
             </p>
 
             <div class="form-actions">
@@ -59,12 +57,16 @@
             <div><dt>Burp Suite</dt><dd>XML, from the issues export</dd></div>
             <div><dt>Nessus</dt><dd><code>.nessus</code> v2 file</dd></div>
             <div><dt>OWASP ZAP</dt><dd>JSON report</dd></div>
+            <div><dt>SARIF</dt><dd>From CodeQL, Trivy, Checkov, Gitleaks and others</dd></div>
             <div><dt>Semgrep</dt><dd>JSON, from <code>semgrep --json</code></dd></div>
         </dl>
         <h2 class="card-title">What happens</h2>
         <ul>
             <li>The severity the tool reported is kept. A CVSS score is only shown when the tool supplied one.</li>
             <li>A finding with the same title, host, port, endpoint and parameter is skipped.</li>
+            <li>A ZAP alert seen on many pages becomes one finding that lists them.</li>
+            <li>Requests and responses in the file are copied into the steps to reproduce.</li>
+            <li>To import from a pipeline, use the <a href="{% url 'docs' %}">API</a>.</li>
             <li>Imported findings start as drafts without evidence.</li>
             <li>For Nmap files, use <a href="{% url 'recon:dashboard' engagement.pk %}">Assets and recon</a>.</li>
         </ul>
