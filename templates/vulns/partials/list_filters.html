@@ -1,7 +1,8 @@
 <div class="filter-bar finding-filters" data-advanced-open="{% if sla_filter or assigned_filter or review_filter %}1{% else %}0{% endif %}">
     <form method="get" class="finding-filters__form">
+        {% if evidence_filter %}<input type="hidden" name="evidence" value="{{ evidence_filter }}">{% endif %}
         <div class="finding-filters__row finding-filters__row--primary">
-            <input type="text" name="q" aria-label="Search findings" value="{{ request.GET.q|default:'' }}" placeholder="Search findings..." class="form-input search-input finding-filters__search">
+            <input type="text" name="q" aria-label="Search findings" value="{{ request.GET.q|default:'' }}" placeholder="Search findings" class="form-input search-input finding-filters__search">
             <select name="severity" aria-label="Severity" class="form-input" data-autosubmit-loading>
                 <option value="">All severities</option>
                 {% for val, label in severity_choices %}
@@ -31,9 +32,9 @@
         </div>
         <div class="finding-filters__row finding-filters__row--advanced" data-filter-panel>
             <label class="finding-filters__field">
-                <span class="finding-filters__field-label">SLA</span>
+                <span class="finding-filters__field-label">Deadline</span>
                 <select name="sla" class="form-input" data-autosubmit-loading>
-                    <option value="">All SLA</option>
+                    <option value="">Any deadline</option>
                     <option value="overdue" {% if sla_filter == 'overdue' %}selected{% endif %}>Overdue</option>
                     <option value="due_soon" {% if sla_filter == 'due_soon' %}selected{% endif %}>Due soon (≤3d)</option>
                     <option value="on_track" {% if sla_filter == 'on_track' %}selected{% endif %}>On track</option>

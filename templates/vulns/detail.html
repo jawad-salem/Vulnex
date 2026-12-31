@@ -4,7 +4,7 @@
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/findings.css' %}">{% endblock %}
 {% block breadcrumbs %}
 <nav class="breadcrumbs">
-    <a href="{% url 'engagements:detail' finding.engagement.pk %}">{{ finding.engagement.name|truncatechars:22 }}</a>
+    <a href="{% url 'engagements:detail' finding.engagement.pk %}">{{ finding.engagement.name|truncatechars:44 }}</a>
     <span class="bc-sep">/</span>
     <a href="{% url 'vulns:list' finding.engagement.pk %}">Findings</a>
     <span class="bc-sep">/</span>
@@ -15,41 +15,31 @@
 <div class="finding-page">
 <header class="finding-header">
 
-<!-- ── Hero ── -->
-<div class="eng-detail-hero">
-    <div class="eng-detail-hero-main">
-        <div class="eng-detail-title-row">
-            <h1 class="eng-detail-title">{{ finding.title }}</h1>
-            <span class="sig sig--{{ finding.severity }}">{{ finding.get_severity_display }}</span>
-            <span class="badge badge-{{ finding.status }}">{{ finding.get_status_display }}</span>
-            {% if not is_client %}<span class="badge badge-{{ finding.review_state }}">{{ finding.get_review_state_display }}</span>{% endif %}
-        </div>
-        <div class="eng-detail-meta">
-            <span class="eng-meta-client"><a href="{% url 'engagements:detail' finding.engagement.pk %}">{{ finding.engagement.name }}</a></span>
-            {% if finding.host %}<span class="eng-meta-dot">·</span><span class="text-mono">{{ finding.host }}{% if finding.port %}:{{ finding.port }}{% endif %}</span>{% endif %}
-            {% if finding.cwe_id %}<span class="eng-meta-dot">·</span><span class="text-mono">{{ finding.cwe_id }}</span>{% endif %}
-            <span class="eng-meta-dot">·</span><span>{{ finding.created_at|date:"M j, Y" }}</span>
-        </div>
+<div class="finding-hero">
+    {% include "includes/score.html" with f=finding large=1 %}
+    <div class="finding-hero__main">
+        <h1 class="page-title">{{ finding.title }}</h1>
+        <p class="finding-where">{% if finding.host %}<span class="text-mono">{{ finding.host }}{% if finding.port %}:{{ finding.port }}{% endif %}</span>{% endif %}{% if finding.cwe_id %}<span>{{ finding.cwe_id }}</span>{% endif %}<span>{{ finding.get_status_display }}</span></p>
     </div>
     <div class="eng-detail-actions">
         {% if not is_client %}
             {% if finding.review_state == 'in_review' and can_review %}
-            <form method="post" action="{% url 'vulns:approve' finding.pk %}" style="margin:0">{% csrf_token %}<button type="submit" class="btn btn-primary">✓ Approve</button></form>
+            <form method="post" action="{% url 'vulns:approve' finding.pk %}" style="margin:0">{% csrf_token %}<button type="submit" class="btn btn-primary">Approve</button></form>
             {% elif finding.review_state == 'draft' or finding.review_state == 'changes_requested' %}{% if can_edit %}
             <form method="post" action="{% url 'vulns:submit_review' finding.pk %}" style="margin:0">{% csrf_token %}<button type="submit" class="btn btn-primary">Submit for review</button></form>
             {% endif %}{% endif %}
         {% endif %}
         {% if can_edit %}
         <a href="{% url 'vulns:edit' finding.pk %}" class="btn">Edit</a>
-        <a href="{% url 'vulns:delete' finding.pk %}" class="btn btn-danger">Delete</a>
+        <a href="{% url 'vulns:delete' finding.pk %}" class="btn btn-quiet">Delete</a>
         {% endif %}
     </div>
 </div>
 
+{% include "includes/trail_full.html" with trail=finding.proof_trail %}
 {% include "vulns/partials/summary.html" %}
 </header>
 
-<!-- ── Tabs ── -->
 <div class="tabs" data-tabs>
     <div class="tab-nav" role="tablist">
         <button class="tab-btn active" data-tab="overview" role="tab">Overview</button>

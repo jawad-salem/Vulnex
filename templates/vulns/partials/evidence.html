@@ -17,7 +17,7 @@
                         <span class="ev-step-num">{{ forloop.counter }}</span>
                         <div class="ev-step-cap">
                             <div class="ev-step-title">{{ ev.caption|default:ev.file.name|basename }}</div>
-                            <div class="ev-step-by">{% if ev.uploaded_by %}<span class="mini-avatar" style="background:{{ ev.uploaded_by.avatar_color }};width:18px;height:18px;font-size:8px">{{ ev.uploaded_by.initials }}</span>{% endif %}<span>{{ ev.uploaded_at|date:"M j, Y" }}</span></div>
+                            <div class="ev-step-by">{% if ev.uploaded_by %}<span class="mini-avatar">{{ ev.uploaded_by.initials }}</span>{% endif %}<span>{{ ev.uploaded_at|date:"M j, Y" }}</span></div>
                         </div>
                         {% if ev.reviewed %}<span class="sig sig--green">Reviewed</span>{% else %}<span class="sig sig--gray">Pending</span>{% endif %}
                     </div>
@@ -43,7 +43,7 @@
                     {% endif %}
 
                     <div class="ev-step-foot">
-                        {% if ev.reviewed %}<span class="ev-reviewed"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Reviewed by {{ ev.reviewed_by|default:"—" }}{% if ev.reviewed_at %} · {{ ev.reviewed_at|date:"M j" }}{% endif %}</span>{% else %}<span></span>{% endif %}
+                        {% if ev.reviewed %}<span class="ev-reviewed"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Reviewed by {{ ev.reviewed_by|default:"—" }}{% if ev.reviewed_at %} on {{ ev.reviewed_at|date:"M j" }}{% endif %}</span>{% else %}<span></span>{% endif %}
                         <div class="ev-step-foot-actions">
                             <a href="{% url 'vulns:evidence_download' ev.pk %}" download class="btn btn-sm">Download</a>
                             {% if can_review %}
@@ -51,7 +51,7 @@
                                 {% csrf_token %}
                                 <input type="hidden" name="review_evidence" value="1">
                                 <input type="hidden" name="evidence_id" value="{{ ev.pk }}">
-                                <button type="submit" class="btn btn-sm{% if ev.reviewed %} btn-primary{% endif %}">{% if ev.reviewed %}✓ Reviewed{% else %}Mark reviewed{% endif %}</button>
+                                <button type="submit" class="btn btn-sm{% if ev.reviewed %} btn-primary{% endif %}">{% if ev.reviewed %}Reviewed{% else %}Mark reviewed{% endif %}</button>
                             </form>
                             {% endif %}
                             {% if can_edit %}
@@ -59,7 +59,7 @@
                                 {% csrf_token %}
                                 <input type="hidden" name="delete_evidence" value="1">
                                 <input type="hidden" name="evidence_id" value="{{ ev.pk }}">
-                                <button type="submit" class="btn btn-sm btn-danger" data-confirm="Delete this evidence? This cannot be undone.">Delete</button>
+                                <button type="submit" class="btn btn-sm btn-quiet" data-confirm="Delete this evidence? This cannot be undone.">Delete</button>
                             </form>
                             {% endif %}
                         </div>
@@ -84,11 +84,12 @@
                 <input type="hidden" name="upload_evidence" value="1">
                 <label class="ev-drop" id="evDrop">
                     <span class="ev-drop-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>
-                    <span class="ev-drop-text"><b>Click to choose a file</b> or drop it here<small>PNG, JPG, PDF, logs — attached to this finding</small><span class="ev-file-name" id="evFileName" hidden></span></span>
+                    <span class="ev-drop-text"><b>Click to choose a file</b> or drop it here<small>PNG, JPG, PDF or log files</small><span class="ev-file-name" id="evFileName" hidden></span></span>
                     {{ evidence_form.file }}
                 </label>
-                <div class="form-group mt-3"><label>Caption <span class="text-muted">(what does this show?)</span></label>{{ evidence_form.caption }}</div>
-                <div class="form-group"><label>Request / response / payload <span class="text-muted">(optional — ties this proof to its step)</span></label>{{ evidence_form.request_response }}</div>
+                <div class="form-group mt-3"><label>Caption: what does this show?</label>{{ evidence_form.caption }}</div>
+                <div class="form-group"><label>Request / response / payload (optional)</label>{{ evidence_form.request_response }}</div>
+                {% if finding.review_state == 'approved' or finding.review_state == 'in_review' %}<p class="text-sm text-secondary mb-3">Adding evidence returns this finding to draft, because the reviewer has not seen it.</p>{% endif %}
                 <button type="submit" class="btn btn-primary">Upload evidence</button>
             </form>
         </div>

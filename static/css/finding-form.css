@@ -1,8 +1,9 @@
 /* Long-form editor: sections, not nested cards. */
 .finding-editor { max-width:960px; }
-.editor-section { padding:28px 0; margin:0; border-top:1px solid var(--border); }
+.finding-editor form > section { background:var(--bg-card); border-radius:var(--radius-lg); padding:22px; margin-bottom:16px; }
+.editor-section { padding:0; margin:0; }
 .editor-section .section-title { color:var(--text-primary); font-size:17px; }
-.editor-section .section-desc { margin-bottom:22px; font-size:13px; max-width:65ch; }
+.editor-section .section-desc { margin-bottom:22px; font-size:15px; max-width:65ch; }
 .finding-editor .form-group { min-width:0; }
 .finding-editor .form-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .finding-editor .form-row--three { grid-template-columns:repeat(3,minmax(0,1fr)); }
@@ -18,7 +19,7 @@
 }
 
 .finding-editor section[id] { scroll-margin-top:24px; }
-.editor-savebar { position:sticky; bottom:0; z-index:20; background:var(--bg-secondary); padding:14px; border:1px solid var(--border); gap:12px; }
-#editorSaveState { margin-right:auto; font-size:12px; color:var(--text-muted); }
+.editor-savebar { position:sticky; bottom:0; z-index:20; align-items:center; margin:0; background:var(--bg-card); padding:12px 22px; border-top:1px solid var(--border); gap:12px; }
+#editorSaveState { margin-right:auto; font-size:14px; color:var(--text-muted); }
 #editorSaveState.is-dirty { color:var(--accent-light); }
 @media(max-width:600px) { #editorSaveState { width:100%; } .editor-index a { padding:8px; } }

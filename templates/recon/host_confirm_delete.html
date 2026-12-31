@@ -13,9 +13,8 @@
     <div class="section-box" style="background:var(--bg-primary)">
         <div class="text-mono font-semibold">{{ host.hostname }}</div>
         <div class="text-sm text-secondary mt-1">
-            {% if host.ip_address %}IP: <span class="text-mono">{{ host.ip_address }}</span> &middot; {% endif %}
-            {{ host.ports|length }} port{{ host.ports|length|pluralize }}
-            &middot; {{ host.technologies|length }} technolog{{ host.technologies|length|pluralize:"y,ies" }}
+            {% if host.ip_address %}IP: <span class="text-mono">{{ host.ip_address }}</span>, {% endif %}
+            {{ host.ports|length }} port{{ host.ports|length|pluralize }}, {{ host.technologies|length }} technolog{{ host.technologies|length|pluralize:"y,ies" }}
         </div>
     </div>
     <form method="post">

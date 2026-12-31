@@ -4,7 +4,7 @@
 <nav class="breadcrumbs">
     <a href="{% url 'engagements:list' %}">Engagements</a>
     <span class="bc-sep">&#8250;</span>
-    <a href="{% url 'engagements:detail' scan.engagement.pk %}">{{ scan.engagement.name|truncatechars:20 }}</a>
+    <a href="{% url 'engagements:detail' scan.engagement.pk %}">{{ scan.engagement.name|truncatechars:44 }}</a>
     <span class="bc-sep">&#8250;</span>
     <a href="{% url 'recon:dashboard' scan.engagement.pk %}">Recon</a>
     <span class="bc-sep">&#8250;</span>
@@ -16,8 +16,7 @@
     <div>
         <h1 class="page-title">{{ scan.get_scan_type_display }}</h1>
         <p class="page-subtitle">
-            <a href="{% url 'recon:dashboard' scan.engagement.pk %}">{{ scan.engagement.name }} — Recon</a>
-            &middot; {{ scan.target }}
+            <a href="{% url 'recon:dashboard' scan.engagement.pk %}">{{ scan.engagement.name }} — Recon</a>, {{ scan.target }}
         </p>
     </div>
     <div class="btn-group">

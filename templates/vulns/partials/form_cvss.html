@@ -1,7 +1,7 @@
 <!-- CVSS v3.1 vectors -->
         <div class="editor-section">
-            <h3 class="section-title">CVSS v3.1 Base Score</h3>
-            <p class="section-desc">Severity and CVSS score are automatically calculated from these vectors.</p>
+            <h3 class="section-title">Severity</h3>
+            <p class="section-desc">Vulnex calculates the CVSS v3.1 score and severity from these metrics.</p>
 
             <div class="form-group">
                 <label for="cvssVectorPaste">Paste CVSS vector string (optional)</label>
@@ -53,7 +53,7 @@
                 </div>
             </div>
 
-            <div id="cvssPreview" class="flex gap-3 items-center mt-2" style="display:none">
+            <div id="cvssPreview"{% if finding and finding.severity_basis == 'declared' %} data-stated-severity="{{ finding.get_severity_display }}"{% endif %} class="flex gap-3 items-center mt-2" style="display:none">
                 <span class="detail-label">Estimated severity:</span>
                 <span id="cvssBadge" class="badge badge-lg"></span>
             </div>

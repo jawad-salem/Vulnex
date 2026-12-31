@@ -6,21 +6,21 @@
         <h1 class="page-title">Engagements</h1>
         <p class="page-subtitle">All assessments across clients</p>
     </div>
-    {% if user.is_pentester %}<a href="{% url 'engagements:create' %}" class="btn btn-primary">+ New engagement</a>{% endif %}
+    {% if user.is_pentester %}<a href="{% url 'engagements:create' %}" class="btn btn-primary">New engagement</a>{% endif %}
 </div>
 
 <form method="get" class="eng-filters">
     <div class="eng-filters-search">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="text" name="q" value="{{ search_query }}" placeholder="Filter engagements…">
+        <input type="text" name="q" value="{{ search_query }}" placeholder="Search by name or client" aria-label="Search engagements">
     </div>
-    <select name="client" class="form-input" data-autosubmit>
+    <select name="client" aria-label="Client" class="form-input" data-autosubmit>
         <option value="">All clients</option>
         {% for c in client_choices %}
         <option value="{{ c.pk }}" {% if current_client == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
         {% endfor %}
     </select>
-    <select name="type" class="form-input" data-autosubmit>
+    <select name="type" aria-label="Type" class="form-input" data-autosubmit>
         <option value="">All types</option>
         {% for val, label in type_choices %}
         <option value="{{ val }}" {% if current_type == val %}selected{% endif %}>{{ label }}</option>
@@ -34,32 +34,22 @@
 </form>
 
 {% if engagements %}
-<div class="eng-cards">
-    {% for e in engagements %}
-    <a href="{{ e.get_absolute_url }}" class="eng-card">
-        <div class="eng-card-top">
-            <span class="sig {% if e.status == 'exploitation' or e.status == 'post_exploitation' or e.status == 'reporting' %}sig--gold{% elif e.status == 'recon' or e.status == 'scanning' %}sig--blue{% elif e.status == 'completed' %}sig--green{% else %}sig--gray{% endif %}">{{ e.get_status_display }}</span>
-            <span class="eng-card-type">{{ e.get_engagement_type_display }}</span>
-        </div>
-        <h2 class="eng-card-title">{{ e.name }}</h2>
-        <div class="eng-card-client">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/></svg>
-            {{ e.client_name|default:"—" }}
-        </div>
-        <div class="eng-card-sevs">
-            {% if e.critical_count %}<span class="cnt-pill cnt-pill--crit">{{ e.critical_count }} CRIT</span>{% endif %}
-            {% if e.high_count %}<span class="cnt-pill cnt-pill--high">{{ e.high_count }} HIGH</span>{% endif %}
-            <span class="cnt-pill cnt-pill--total">{{ e.finding_count }} total</span>
-        </div>
-        <div class="eng-card-foot">
-            <span class="eng-card-lead">
-                {% if e.lead %}<span class="mini-avatar" style="background:{{ e.lead.avatar_color }}">{{ e.lead.initials }}</span>{{ e.lead.get_full_name|default:e.lead.username }}{% else %}<span class="text-muted">Unassigned</span>{% endif %}
-            </span>
-            <span class="eng-card-window">{% if e.start_date %}{{ e.start_date|date:"M j" }}{% if e.end_date %} – {{ e.end_date|date:"M j, Y" }}{% endif %}{% endif %}</span>
-        </div>
-    </a>
-    {% endfor %}
-</div>
+<div class="card card--table"><div class="table-wrap">
+    <table class="op-table">
+        <thead><tr><th>Engagement</th><th>Findings</th><th>Phase</th><th>Lead</th><th>Dates</th></tr></thead>
+        <tbody>
+        {% for e in engagements %}
+        <tr class="row-link" data-href="{{ e.get_absolute_url }}">
+            <td><a href="{{ e.get_absolute_url }}" class="op-finding">{{ e.name }}</a><div class="op-finding-sub">{{ e.get_engagement_type_display }}{% if e.client_name %} for {{ e.client_name }}{% endif %}</div></td>
+            <td class="nowrap">{% if e.critical_count %}<span class="score score--critical" title="{{ e.critical_count }} critical"><span class="score__value">{{ e.critical_count }}</span><span class="sr-only">critical</span></span> {% endif %}{% if e.high_count %}<span class="score score--high" title="{{ e.high_count }} high"><span class="score__value">{{ e.high_count }}</span><span class="sr-only">high</span></span> {% endif %}{{ e.finding_count }} total</td>
+            <td class="nowrap">{{ e.get_status_display }}</td>
+            <td>{% if e.lead %}{{ e.lead.get_full_name|default:e.lead.username }}{% else %}<span class="text-muted">Unassigned</span>{% endif %}</td>
+            <td class="op-window">{% if e.start_date %}{{ e.start_date|date:"M j" }}{% if e.end_date %} to {{ e.end_date|date:"M j, Y" }}{% endif %}{% else %}<span class="text-muted">Not scheduled</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div></div>
 {% include "includes/pagination.html" %}
 {% else %}
 <div class="empty-state">

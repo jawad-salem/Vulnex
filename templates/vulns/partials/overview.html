@@ -12,7 +12,7 @@
                 <div class="finding-section">
                     <h2 class="card-title mb-3">Proof of concept</h2>
                     <div class="prose">{{ finding.proof_of_concept|markdown }}</div>
-                    <p class="text-xs text-muted mt-2">Step-by-step screenshots with their requests are in the <b>Evidence</b> tab.</p>
+                    <p class="text-xs text-muted mt-2"><a href="#evidence">See the evidence</a> for screenshots and requests.</p>
                 </div>
                 {% endif %}
 
@@ -23,24 +23,27 @@
                 </div>
                 {% endif %}
 
-                <details class="finding-section">
-                    <summary>CVSS v3.1 details &middot; {{ finding.cvss_score|floatformat:1 }}</summary>
-                    <div class="card-header">
-                        <h2 class="card-title">CVSS v3.1</h2>
-                        <span class="text-mono font-semibold" style="font-size:20px;color:{{ finding.severity_color }}">{{ finding.cvss_score|floatformat:1 }}</span>
-                    </div>
-                    <div class="mono-block text-break mb-3">{{ finding.cvss_vector_string }}</div>
-                    <div class="cvss-chips">
-                        <span class="cvss-chip"><b>AV</b>{{ finding.get_attack_vector_display }}</span>
-                        <span class="cvss-chip"><b>AC</b>{{ finding.get_attack_complexity_display }}</span>
-                        <span class="cvss-chip"><b>PR</b>{{ finding.get_privileges_required_display }}</span>
-                        <span class="cvss-chip"><b>UI</b>{{ finding.get_user_interaction_display }}</span>
-                        <span class="cvss-chip"><b>S</b>{{ finding.get_scope_display }}</span>
-                        <span class="cvss-chip"><b>C</b>{{ finding.get_confidentiality_impact_display }}</span>
-                        <span class="cvss-chip"><b>I</b>{{ finding.get_integrity_impact_display }}</span>
-                        <span class="cvss-chip"><b>A</b>{{ finding.get_availability_impact_display }}</span>
-                    </div>
-                </details>
+                <div class="finding-section">
+                    <h2 class="card-title mb-3">Severity rating</h2>
+                    {% if finding.has_cvss_metrics %}
+                    <p>Calculated from CVSS v3.1 metrics.</p>
+                    <div class="mono-block text-break mb-3 mt-2">{{ finding.cvss_vector_string }}</div>
+                    <dl class="cvss-metrics">
+                        <div><dt>Attack vector</dt><dd>{{ finding.get_attack_vector_display }}</dd></div>
+                        <div><dt>Complexity</dt><dd>{{ finding.get_attack_complexity_display }}</dd></div>
+                        <div><dt>Privileges</dt><dd>{{ finding.get_privileges_required_display }}</dd></div>
+                        <div><dt>User interaction</dt><dd>{{ finding.get_user_interaction_display }}</dd></div>
+                        <div><dt>Scope</dt><dd>{{ finding.get_scope_display }}</dd></div>
+                        <div><dt>Confidentiality</dt><dd>{{ finding.get_confidentiality_impact_display }}</dd></div>
+                        <div><dt>Integrity</dt><dd>{{ finding.get_integrity_impact_display }}</dd></div>
+                        <div><dt>Availability</dt><dd>{{ finding.get_availability_impact_display }}</dd></div>
+                    </dl>
+                    {% elif finding.severity_basis == 'declared' %}
+                    <p>Stated by {{ finding.tool_source|default:"the source" }}, without CVSS metrics. {% if can_edit %}<a href="{% url 'vulns:edit' finding.pk %}#finding-cvss">Score it with CVSS</a> to replace the stated rating.{% endif %}</p>
+                    {% else %}
+                    <p>No impact recorded, so this counts as informational. {% if can_edit %}<a href="{% url 'vulns:edit' finding.pk %}#finding-cvss">Set CVSS metrics</a>{% endif %}</p>
+                    {% endif %}
+                </div>
 
                 {% if finding.affected_hosts %}
                 <div class="finding-section">
@@ -66,7 +69,7 @@
                         {% if finding.url %}<div class="detail-row flex-col items-start gap-1"><span class="detail-label">URL</span><span class="text-mono text-sm text-break">{{ finding.url }}</span></div>{% endif %}
                         {% if finding.endpoint %}<div class="detail-row"><span class="detail-label">Endpoint</span><span class="text-mono">{{ finding.endpoint }}</span></div>{% endif %}
                         {% if finding.http_method %}<div class="detail-row"><span class="detail-label">Method</span><span class="badge badge-info text-mono">{{ finding.http_method }}</span></div>{% endif %}
-                        {% if finding.parameter %}<div class="detail-row"><span class="detail-label">Parameter</span><span class="text-mono" style="color:var(--warning)">{{ finding.parameter }}</span></div>{% endif %}
+                        {% if finding.parameter %}<div class="detail-row"><span class="detail-label">Parameter</span><span class="text-mono" >{{ finding.parameter }}</span></div>{% endif %}
                     </div>
                 </div>
                 {% endif %}
@@ -87,7 +90,7 @@
                 {% if not is_client %}
                 <div class="card mt-4">
                     <div class="card-header"><h2 class="card-title">Review</h2><span class="badge badge-{{ finding.review_state }}">{{ finding.get_review_state_display }}</span></div>
-                    {% if finding.reviewed_by %}<p class="text-xs text-muted mb-3">Last reviewed by {{ finding.reviewed_by }}{% if finding.reviewed_at %} · {{ finding.reviewed_at|date:"M j, Y" }}{% endif %}</p>{% endif %}
+                    {% if finding.reviewed_by %}<p class="text-xs text-muted mb-3">Last reviewed by {{ finding.reviewed_by }}{% if finding.reviewed_at %} on {{ finding.reviewed_at|date:"M j, Y" }}{% endif %}</p>{% endif %}
                     {% if finding.review_state == 'changes_requested' and finding.review_notes %}<div class="review-feedback mb-3">{{ finding.review_notes|linebreaksbr }}</div>{% endif %}
                     {% if finding.review_state == 'in_review' and can_review %}
                     <form method="post" action="{% url 'vulns:request_changes' finding.pk %}">
@@ -101,20 +104,32 @@
                     {% if can_review %}<a href="{% url 'vulns:merge' finding.pk %}" class="btn btn-sm mt-3">Merge into…</a>{% endif %}
                 </div>
 
-                <div class="card mt-4">
-                    <div class="card-header"><h2 class="card-title">Retest</h2><span class="badge badge-{{ finding.retest_status }}">{{ finding.get_retest_status_display }}</span></div>
-                    {% if finding.retest_date or finding.retested_by %}<p class="text-xs text-muted mb-3">{% if finding.retest_date %}{{ finding.retest_date|date:"M j, Y" }}{% endif %}{% if finding.retested_by %} · by {{ finding.retested_by }}{% endif %}</p>{% endif %}
+                {% endif %}
+                {% if not is_client or retests %}
+                <div class="card mt-4" id="retest">
+                    <h2 class="card-title mb-3">Retests</h2>
+                    {% if retests %}
+                    <ol class="attempts">
+                        {% for attempt in retests %}
+                        <li><b class="attempt--{{ attempt.outcome }}">{{ attempt.get_outcome_display }}</b>
+                            <span>{{ attempt.performed_on|date:"M j, Y" }}{% if attempt.performed_by %} by {{ attempt.performed_by }}{% endif %}</span>
+                            {% if attempt.notes and not is_client %}<p>{{ attempt.notes|linebreaksbr }}</p>{% endif %}</li>
+                        {% endfor %}
+                    </ol>
+                    {% else %}<p class="text-sm text-secondary mb-3">No retest yet. Attempts are kept permanently, so the history stays honest.</p>{% endif %}
                     {% if can_edit %}
-                    <form method="post">
-                        {% csrf_token %}
-                        <input type="hidden" name="record_retest" value="1">
-                        <div class="form-row">
-                            <div class="form-group"><label>Status</label>{{ retest_form.retest_status }}</div>
-                            <div class="form-group"><label>Date</label>{{ retest_form.retest_date }}</div>
-                        </div>
-                        <div class="form-group"><label>Notes</label>{{ retest_form.retest_notes }}</div>
-                        <button type="submit" class="btn btn-sm btn-primary">Save retest</button>
-                    </form>
+                    <details class="attempt-form"{% if finding.ready_to_retest or retest_form.errors %} open{% endif %}>
+                        <summary>Record a retest</summary>
+                        <form method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="record_retest" value="1">
+                            {{ retest_form.non_field_errors }}
+                            <div class="form-group"><label for="{{ retest_form.retest_status.id_for_label }}">Outcome</label>{{ retest_form.retest_status }}{{ retest_form.retest_status.errors }}</div>
+                            <div class="form-group"><label for="{{ retest_form.retest_date.id_for_label }}">Date</label>{{ retest_form.retest_date }}{{ retest_form.retest_date.errors }}</div>
+                            <div class="form-group"><label for="{{ retest_form.retest_notes.id_for_label }}">What you did</label>{{ retest_form.retest_notes }}</div>
+                            <button type="submit" class="btn btn-primary">Record retest</button>
+                        </form>
+                    </details>
                     {% endif %}
                 </div>
                 {% endif %}

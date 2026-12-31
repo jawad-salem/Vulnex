@@ -1,40 +1,40 @@
-<!-- ── Triage queue ── -->
 <div class="workspace-section">
     <div class="card-header">
         <h2 class="card-title">{{ queue_label }}</h2>
-        <span class="text-muted text-sm">Overdue first, then severity</span>
+        <span class="text-muted text-sm">Overdue first, then most severe</span>
     </div>
     <nav class="queue-nav" aria-label="Your work queues">
         {% for queue in queue_links %}<a href="?queue={{ queue.key }}" {% if selected_queue == queue.key %}aria-current="page"{% endif %}>{{ queue.label }} <span>{{ queue.count }}</span></a>{% endfor %}
     </nav>
     {% if triage_findings %}
     <div class="table-wrap">
-        <table class="op-table">
-            <thead><tr><th>Finding</th><th>Severity</th><th>CVSS</th><th>Due status</th><th>Assignee</th></tr></thead>
+        <table class="op-table op-table--findings">
+            <thead><tr><th>Severity</th><th>Finding</th><th>Proof trail</th><th>Deadline</th><th>Assignee</th></tr></thead>
             <tbody>
             {% for f in triage_findings %}
-            <tr>
+            <tr class="row-link" data-href="{{ f.get_absolute_url }}">
+                <td>{% include "includes/score.html" %}</td>
                 <td>
                     <a href="{{ f.get_absolute_url }}" class="op-finding">{{ f.title }}</a>
-                    {% if f.host %}<div class="op-finding-sub">{{ f.engagement.name }} · {{ f.host }}{% if f.port %}:{{ f.port }}{% endif %}</div>{% endif %}
+                    <div class="op-finding-sub">{{ f.engagement.name }}{% if f.host %} on <span class="text-mono">{{ f.host }}{% if f.port %}:{{ f.port }}{% endif %}</span>{% endif %}</div>
                 </td>
-                <td><span class="sig sig--{{ f.severity }}">{{ f.get_severity_display }}</span></td>
-                <td><span class="cvss-num" style="color:{{ f.severity_color }}">{{ f.cvss_score|floatformat:1 }}</span></td>
+                <td>{% include "includes/trail.html" %}</td>
                 <td>
-                    {% if f.sla_status == 'overdue' %}<span class="sig sig--red">overdue</span>
-                    {% elif f.sla_status == 'due_soon' %}<span class="sig sig--gold">due soon</span>
-                    {% elif f.sla_status == 'on_track' %}<span class="status-on-track">On track</span>
-                    {% else %}<span class="text-muted">—</span>{% endif %}
+                    {% if f.sla_status == 'overdue' %}<span class="sig sig--red" title="Due {{ f.due_date|date:'M j, Y' }}">Overdue</span>
+                    {% elif f.sla_status == 'due_soon' %}<span class="sig sig--gold" title="Due {{ f.due_date|date:'M j, Y' }}">Due soon</span>
+                    {% elif f.sla_status == 'on_track' %}<span class="status-on-track" title="Due {{ f.due_date|date:'M j, Y' }}">On track</span>
+                    {% else %}<span class="text-muted">None</span>{% endif %}
                 </td>
                 <td>
                     {% if f.assigned_to %}<span class="mini-avatar" role="img" aria-label="Assigned to {{ f.assigned_to }}" title="{{ f.assigned_to }}">{{ f.assigned_to.initials }}</span>
-                    {% else %}<span class="text-muted">—</span>{% endif %}
+                    {% else %}<span class="text-muted">None</span>{% endif %}
                 </td>
             </tr>
             {% endfor %}
             </tbody>
         </table>
     </div>
+    <p class="trail-key">Proof trail: <b>E</b>vidence attached, <b>R</b>eview approved, <b>F</b>ix reported, fix <b>V</b>erified by a retest.</p>
     {% include "includes/pagination.html" %}
     {% else %}
     <div class="empty-state compact"><p class="text-secondary text-sm">Nothing waiting in this queue.</p></div>

@@ -5,7 +5,7 @@
             <div class="card-header">
                 <h2 class="card-title">Members</h2>
                 <div class="flex items-center gap-3">
-                    {% if can_manage %}<button type="button" class="btn btn-sm btn-primary" data-toggle-panel="invitePanel" aria-expanded="false">+ Invite member</button>{% endif %}
+                    {% if can_manage %}<button type="button" class="btn btn-sm btn-primary" data-toggle-panel="invitePanel" aria-expanded="false">Invite member</button>{% endif %}
                     <span class="text-xs text-muted">{{ members|length }} member{{ members|length|pluralize }}</span>
                 </div>
             </div>
@@ -16,7 +16,7 @@
                 <tr>
                     <td>
                         <div class="user-cell">
-                            <span class="mini-avatar" style="background:{{ m.user.avatar_color }}">{{ m.user.initials }}</span>
+                            <span class="mini-avatar">{{ m.user.initials }}</span>
                             <div><div class="op-finding">{{ m.user.get_full_name|default:m.user.username }}</div><div class="op-finding-sub">{{ m.user.email }}</div></div>
                         </div>
                     </td>
@@ -59,7 +59,7 @@
                     <div class="card-section-title">Pending invitations</div>
                     {% for inv in pending_invitations %}
                     <div class="member-row">
-                        <div><div class="text-sm">{{ inv.email }}</div><div class="text-xs text-muted">{{ inv.get_role_display }} · {{ inv.created_at|timesince }} ago</div></div>
+                        <div><div class="text-sm">{{ inv.email }}</div><div class="text-xs text-muted">{{ inv.get_role_display }}, {{ inv.created_at|timesince }} ago</div></div>
                         <form method="post" action="{% url 'engagements:cancel_invitation' engagement.pk inv.pk %}" style="margin:0">{% csrf_token %}<button type="submit" class="btn btn-sm">Cancel</button></form>
                     </div>
                     {% endfor %}

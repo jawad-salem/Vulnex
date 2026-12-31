@@ -3,7 +3,7 @@
 {% block extra_css %}<link rel="stylesheet" href="/static/css/methodology.css">{% endblock %}
 {% block breadcrumbs %}
 <nav class="breadcrumbs">
-    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:24 }}</a>
+    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:44 }}</a>
     <span class="bc-sep">/</span>
     <span class="bc-current">Methodology</span>
 </nav>
@@ -11,8 +11,8 @@
 {% block content %}
 <div class="page-header">
     <div>
-        <h1 class="page-title">Methodology</h1>
-        <p class="page-subtitle">Structured test cases &amp; coverage</p>
+        <h1 class="page-title">Testing</h1>
+        <p class="page-subtitle">Checklist coverage for this engagement</p>
     </div>
 </div>
 

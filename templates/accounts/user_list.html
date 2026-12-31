@@ -6,27 +6,15 @@
         <h1 class="page-title">Users</h1>
         <p class="page-subtitle">Platform accounts, roles &amp; access</p>
     </div>
-    <a href="{% url 'accounts:user_create' %}" class="btn btn-primary">+ Invite user</a>
+    <a href="{% url 'accounts:user_create' %}" class="btn btn-primary">Invite user</a>
 </div>
 
-<div class="opstat-strip">
-    <div class="opstat">
-        <div class="opstat-label">Total users</div>
-        <div class="opstat-value">{{ total_users }}</div>
-    </div>
-    <div class="opstat">
-        <div class="opstat-label">MFA enabled</div>
-        <div class="opstat-value" style="color:var(--success)">{{ mfa_enabled }}</div>
-    </div>
-    <div class="opstat">
-        <div class="opstat-label">Without MFA</div>
-        <div class="opstat-value {% if without_mfa %}is-warn{% endif %}">{{ without_mfa }}</div>
-    </div>
-    <div class="opstat">
-        <div class="opstat-label">Roles</div>
-        <div class="opstat-value">{{ roles_count }}</div>
-    </div>
-</div>
+<dl class="figures mb-4">
+    <div><dt>Users</dt><dd>{{ total_users }}</dd></div>
+    <div><dt>With MFA</dt><dd>{{ mfa_enabled }}</dd></div>
+    <div{% if without_mfa %} class="is-warn"{% endif %}><dt>Without MFA</dt><dd>{{ without_mfa }}</dd></div>
+    <div><dt>Roles in use</dt><dd>{{ roles_count }}</dd></div>
+</dl>
 
 <div class="card">
     <div class="table-wrap">
@@ -37,7 +25,7 @@
             <tr class="row-link" data-href="{% url 'accounts:user_edit' u.pk %}">
                 <td>
                     <div class="user-cell">
-                        <span class="mini-avatar" style="background:{{ u.avatar_color }}">{{ u.initials }}</span>
+                        <span class="mini-avatar">{{ u.initials }}</span>
                         <span class="op-finding">{{ u.get_full_name|default:u.username }}</span>
                     </div>
                 </td>

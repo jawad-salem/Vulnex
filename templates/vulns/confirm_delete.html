@@ -13,9 +13,7 @@
     <div class="section-box" style="background:var(--bg-primary)">
         <div class="font-semibold">{{ finding.title }}</div>
         <div class="text-sm text-secondary mt-1">
-            <span class="badge badge-{{ finding.severity }}">{{ finding.get_severity_display }}</span>
-            &middot; CVSS {{ finding.cvss_score|floatformat:1 }}
-            &middot; {{ finding.evidence.count }} evidence file{{ finding.evidence.count|pluralize }}
+            <span class="badge badge-{{ finding.severity }}">{{ finding.get_severity_display }}</span>, CVSS {{ finding.cvss_score|floatformat:1 }}, {{ finding.evidence.count }} evidence file{{ finding.evidence.count|pluralize }}
         </div>
     </div>
     <form method="post">

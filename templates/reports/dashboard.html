@@ -3,7 +3,7 @@
 {% block extra_css %}<link rel="stylesheet" href="/static/css/reports.css">{% endblock %}
 {% block breadcrumbs %}
 <nav class="breadcrumbs">
-    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:24 }}</a>
+    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:44 }}</a>
     <span class="bc-sep">/</span>
     <span class="bc-current">Reports</span>
 </nav>
@@ -12,12 +12,13 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Reports</h1>
-        <p class="page-subtitle">{{ engagement.name }} · {{ reports|length }} generated</p>
+        <p class="page-subtitle">{{ reports|length }} generated so far</p>
     </div>
 </div>
 
 {% if can_generate %}
-<div class="gen-kicker">Generate new</div>
+<section class="card gen-panel">
+<h2 class="card-title mb-3">Generate a PDF</h2>
 {% if templates %}
 <div class="eng-filters mb-3">
     <label class="detail-label" style="align-self:center">Brand kit</label>
@@ -28,70 +29,44 @@
 </div>
 {% endif %}
 <div class="gen-list">
-    <div class="gen-card" style="--gen-accent:var(--accent)">
-        <div class="gen-card-head">
-            <span class="gen-card-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
-            <span class="gen-card-name">Full technical</span>
-        </div>
-        <p class="gen-card-desc">Complete report with executive summary, methodology, every finding, evidence and appendices.</p>
-        <form method="post" action="{% url 'reports:generate' engagement.pk %}">
-            {% csrf_token %}
-            <input type="hidden" name="report_type" value="full">
-            <input type="hidden" name="template" value="" class="gen-template-field">
-            <button type="submit" class="btn btn-primary">⬇ Generate PDF</button>
-        </form>
-    </div>
-    <div class="gen-card" style="--gen-accent:var(--warning)">
-        <div class="gen-card-head">
-            <span class="gen-card-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
-            <span class="gen-card-name">Executive summary</span>
-        </div>
-        <p class="gen-card-desc">Risk-focused overview for stakeholders. Severity rollup, business impact, no deep technical detail.</p>
-        <form method="post" action="{% url 'reports:generate' engagement.pk %}">
-            {% csrf_token %}
-            <input type="hidden" name="report_type" value="executive">
-            <input type="hidden" name="template" value="" class="gen-template-field">
-            <button type="submit" class="btn btn-primary">⬇ Generate PDF</button>
-        </form>
-    </div>
-    <div class="gen-card" style="--gen-accent:var(--accent)">
-        <div class="gen-card-head">
-            <span class="gen-card-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
-            <span class="gen-card-name">Technical detail</span>
-        </div>
-        <p class="gen-card-desc">Findings, reproduction steps and remediation for the engineering team.</p>
-        <form method="post" action="{% url 'reports:generate' engagement.pk %}">
-            {% csrf_token %}
-            <input type="hidden" name="report_type" value="technical">
-            <input type="hidden" name="template" value="" class="gen-template-field">
-            <button type="submit" class="btn btn-primary">⬇ Generate PDF</button>
-        </form>
-    </div>
+    <form class="gen-row" method="post" action="{% url 'reports:generate' engagement.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="report_type" value="full">
+        <input type="hidden" name="template" value="" class="gen-template-field">
+        <div><h3>Full technical</h3><p>Executive summary, methodology, every finding, evidence and appendices.</p></div>
+        <button type="submit" class="btn">Generate<span class="sr-only"> full technical report</span></button>
+    </form>
+    <form class="gen-row" method="post" action="{% url 'reports:generate' engagement.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="report_type" value="executive">
+        <input type="hidden" name="template" value="" class="gen-template-field">
+        <div><h3>Executive summary</h3><p>Severity overview and business impact for stakeholders, without technical detail.</p></div>
+        <button type="submit" class="btn">Generate<span class="sr-only"> executive summary report</span></button>
+    </form>
+    <form class="gen-row" method="post" action="{% url 'reports:generate' engagement.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="report_type" value="technical">
+        <input type="hidden" name="template" value="" class="gen-template-field">
+        <div><h3>Technical detail</h3><p>Findings, reproduction steps and remediation for the engineering team.</p></div>
+        <button type="submit" class="btn">Generate<span class="sr-only"> technical detail report</span></button>
+    </form>
 </div>
+</section>
 {% endif %}
 
-<div class="gen-kicker" style="margin-top:24px">Generated reports</div>
+<h2 class="card-title mb-3">Generated reports</h2>
 {% if report_groups %}
 {% for group in report_groups %}
 {% with r=group.primary %}
 <div class="report-card-stack{% if group.stacked %} is-stacked{% endif %}">
     <div class="report-card-wrap">
     <article class="report-card report-card--{{ r.report_type }}" data-type="{{ r.report_type }}">
-        <div class="report-card__bar" aria-hidden="true"></div>
         <div class="report-card__body">
-            <div class="report-card__meta">
-                <span class="report-card__badge">{{ r.get_report_type_display }}</span>
-                <span class="badge">{% if r.published_at %}Published to client{% else %}Internal draft{% endif %}</span>
-                {% if group.stacked %}<span class="report-card__count" title="{{ group.stacked|length }} more in this run">+{{ group.stacked|length }}</span>{% endif %}
-            </div>
-            <div class="report-card__title">{{ r.title|default:r.get_report_type_display }}</div>
-            <div class="report-card__foot">
-                <span class="report-card__time"><span class="report-card__clock">{{ r.created_at|date:"H:i" }}</span> <span class="report-card__date">· {{ r.created_at|date:"M d" }}</span></span>
-                <span class="report-card__dot">·</span>
-                <span class="report-card__author">{{ r.generated_by|default:"System" }}</span>
-            </div>
+            <h3 class="report-card__title">{{ r.title|default:r.get_report_type_display }}</h3>
+            <p class="report-card__foot">{{ r.get_report_type_display }}, generated {{ r.created_at|date:"M j, Y H:i" }} by {{ r.generated_by|default:"System" }}</p>
         </div>
-        <a href="{% url 'reports:download' r.pk %}" class="btn btn-sm btn-primary report-card__cta">Download PDF</a>
+        <span class="badge{% if r.published_at %} badge-approved{% endif %}">{% if r.published_at %}Published to client{% else %}Internal draft{% endif %}</span>
+        <a href="{% url 'reports:download' r.pk %}" class="btn btn-primary report-card__cta">Download PDF</a>
     </article>
     {% if can_publish %}
     <details class="report-publication">
@@ -118,7 +93,7 @@
         {% for s in group.stacked %}
         <a href="{% url 'reports:download' s.pk %}" class="report-card__stack-item">
             <span class="report-card__stack-time">{{ s.created_at|date:"H:i:s" }}</span>
-            <span class="report-card__stack-author">· {{ s.generated_by|default:"System" }}</span>
+            <span class="report-card__stack-author">, {{ s.generated_by|default:"System" }}</span>
             <span class="report-card__stack-dl">Download</span>
         </a>
         {% endfor %}

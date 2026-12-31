@@ -5,7 +5,7 @@
 <nav class="breadcrumbs">
     <a href="{% url 'engagements:list' %}">Engagements</a>
     <span class="bc-sep">&#8250;</span>
-    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:20 }}</a>
+    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:44 }}</a>
     <span class="bc-sep">&#8250;</span>
     <a href="{% url 'recon:dashboard' engagement.pk %}">Recon</a>
     <span class="bc-sep">&#8250;</span>
@@ -17,8 +17,7 @@
     <div>
         <h1 class="page-title">{{ pipeline.name }}</h1>
         <p class="page-subtitle">
-            Target: <span class="text-mono">{{ pipeline.target }}</span>
-            &middot; <span class="badge badge-{{ pipeline.status }}">{{ pipeline.get_status_display }}</span>
+            Target: <span class="text-mono">{{ pipeline.target }}</span>, <span class="badge badge-{{ pipeline.status }}">{{ pipeline.get_status_display }}</span>
         </p>
     </div>
 </div>
@@ -47,7 +46,7 @@
                     <span class="text-mono text-sm">
                         {% with step_info=pipeline.results_summary|dictget:step %}
                             {% if step_info %}
-                                {{ step_info.targets_scanned }} scanned &middot; {{ step_info.count }} results
+                                {{ step_info.targets_scanned }} scanned, {{ step_info.count }} results
                             {% endif %}
                         {% endwith %}
                     </span>

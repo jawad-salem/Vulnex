@@ -1,4 +1,3 @@
-{% if engagement %}
 <nav class="workspace-nav" aria-label="Engagement workspace">
     <a href="{% url 'engagements:detail' engagement.pk %}" data-workspace-section="engagements">Overview</a>
     <a href="{% url 'engagements:detail' engagement.pk %}#scope">Scope</a>
@@ -10,8 +9,7 @@
     {% if engagement.engagement_type == 'red_team' %}<a href="{% url 'engagements:attack_path_list' engagement.pk %}">Attack paths</a>{% endif %}
     <a href="{% url 'reports:dashboard' engagement.pk %}">Reports</a>
     {% if not is_client_role and not is_client %}
-    <a class="workspace-vault" href="{% url 'credentials:list' engagement.pk %}">Vault</a>
+    <a href="{% url 'credentials:list' engagement.pk %}">Vault</a>
     {% endif %}
 </nav>
 {% if can_edit %}<a hidden data-shortcut="n" href="{% url 'vulns:create' engagement.pk %}">New finding</a>{% endif %}
-{% endif %}

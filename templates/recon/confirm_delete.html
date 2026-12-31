@@ -13,9 +13,7 @@
     <div class="section-box" style="background:var(--bg-primary)">
         <div class="font-semibold">{{ scan.get_scan_type_display }}</div>
         <div class="text-sm text-secondary mt-1">
-            Target: <span class="text-mono">{{ scan.target }}</span>
-            &middot; {{ scan.result_count }} result{{ scan.result_count|pluralize }}
-            &middot; {{ scan.created_at|date:"M d, Y H:i" }}
+            Target: <span class="text-mono">{{ scan.target }}</span>, {{ scan.result_count }} result{{ scan.result_count|pluralize }}, {{ scan.created_at|date:"M d, Y H:i" }}
         </div>
     </div>
     <form method="post">

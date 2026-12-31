@@ -3,13 +3,17 @@
 {% block extra_css %}<link rel="stylesheet" href="/static/css/auth.css">{% endblock %}
 {% block auth_content %}
 <div class="auth-page">
-    <div class="auth-shell">
-        <div class="auth-brand">
-            <svg class="auth-shield" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            <h1 class="auth-wordmark"><b>Vul</b>nex</h1>
-            <p class="auth-tagline">Offensive Security Operations Platform</p>
+    <div class="auth-side">
+        <p class="auth-wordmark"><svg class="brand-mark" width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="4" fill="#dba4cd"/><path d="M7 14.5 14 24 25.5 7.5" fill="none" stroke="#2b1727" stroke-width="4.5"/></svg> Vulnex</p>
+        <div>
+            <p class="auth-claim">A finding isn’t closed until the fix is verified.</p>
+            <ol class="auth-trail"><li>Evidence</li><li>Review</li><li>Fix</li><li>Verify</li></ol>
         </div>
+        <p class="auth-foot">Authorized use only. Activity is logged and audited.</p>
+    </div>
+    <div class="auth-shell">
 
+        <h1 class="page-title">Sign in</h1>
         <div class="auth-card">
             <form method="post" autocomplete="off">
                 {% csrf_token %}
@@ -38,21 +42,13 @@
                     {% for error in form.password.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
                 </div>
 
-                <div class="auth-row">
-                    <label class="checkbox-label">
-                        <input type="checkbox" name="remember"> Remember this device
-                    </label>
-                    <a class="auth-link" href="{% url 'accounts:login' %}" title="Contact your administrator to reset your password">Forgot?</a>
-                </div>
-
-                <button type="submit" class="btn btn-primary btn-full auth-submit">
-                    Continue
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                <button type="submit" class="btn btn-primary auth-submit">
+                    Sign in
                 </button>
             </form>
+            <p class="auth-help">Forgot your password? Ask your administrator to reset it.</p>
         </div>
 
-        <p class="auth-foot">Authorized use only · All activity is logged &amp; audited</p>
     </div>
 </div>
 {% endblock %}

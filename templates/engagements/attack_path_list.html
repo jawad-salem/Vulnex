@@ -7,8 +7,7 @@
     <div>
         <h1 class="page-title">Attack paths</h1>
         <p class="page-subtitle">
-            <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name }}</a>
-            &middot; Document the path you walked from entry to objective for the report
+            <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name }}</a>, Document the path you walked from entry to objective for the report
         </p>
     </div>
     <a href="{% url 'engagements:detail' engagement.pk %}" class="btn">Back to engagement</a>
@@ -24,9 +23,7 @@
                 <div>
                     <div class="font-semibold">{{ p.name }}</div>
                     <div class="text-xs text-muted">
-                        {{ p.node_count }} node{{ p.node_count|pluralize }} &middot;
-                        {{ p.edge_count }} edge{{ p.edge_count|pluralize }} &middot;
-                        updated {{ p.updated_at|date:"M d, Y" }}
+                        {{ p.node_count }} node{{ p.node_count|pluralize }}, {{ p.edge_count }} edge{{ p.edge_count|pluralize }}, updated {{ p.updated_at|date:"M d, Y" }}
                     </div>
                 </div>
                 <span class="text-xs text-muted">&rsaquo;</span>

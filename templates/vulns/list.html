@@ -5,7 +5,7 @@
 <nav class="breadcrumbs">
     <a href="{% url 'engagements:list' %}">Engagements</a>
     <span class="bc-sep">&#8250;</span>
-    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:20 }}</a>
+    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:44 }}</a>
     <span class="bc-sep">&#8250;</span>
     <span class="bc-current">Findings</span>
 </nav>
@@ -14,11 +14,11 @@
 <div class="page-header">
     <div>
         <h1 class="page-title">Findings</h1>
-        <p class="page-subtitle">{{ engagement.name }} &middot; {{ page_obj.paginator.count }} total</p>
+        <p class="page-subtitle">{{ page_obj.paginator.count }} finding{{ page_obj.paginator.count|pluralize }}{% if has_filters %} match these filters{% endif %}</p>
     </div>
     <div class="btn-group">
         {% if can_edit %}
-        <a href="{% url 'vulns:create' engagement.pk %}" class="btn btn-primary">+ Add finding</a>
+        <a href="{% url 'vulns:create' engagement.pk %}" class="btn btn-primary">Add finding</a>
         <a href="{% url 'vulns:import' engagement.pk %}" class="btn">Import</a>
         {% endif %}
         {% if findings %}
@@ -29,57 +29,47 @@
 </div>
 
 <nav class="queue-nav" aria-label="Finding queues">
-    <a href="{% url 'vulns:list' engagement.pk %}" {% if not assigned_filter and not review_filter and not retest_filter %}aria-current="page"{% endif %}>All findings</a>
+    <a href="{% url 'vulns:list' engagement.pk %}" {% if not assigned_filter and not review_filter and not retest_filter and not evidence_filter %}aria-current="page"{% endif %}>All findings</a>
     {% if not is_client %}
     <a href="?assigned=me" {% if assigned_filter == 'me' %}aria-current="page"{% endif %}>Assigned to me</a>
+    <a href="?evidence=missing" {% if evidence_filter == 'missing' %}aria-current="page"{% endif %}>No evidence</a>
     <a href="?review=in_review" {% if review_filter == 'in_review' %}aria-current="page"{% endif %}>Review</a>
     {% endif %}
-    <a href="?status=remediated&amp;retest=not_retested" {% if retest_filter == 'not_retested' and request.GET.status == 'remediated' %}aria-current="page"{% endif %}>Retest</a>
+    <a href="?retest=ready" {% if retest_filter == 'ready' %}aria-current="page"{% endif %}>Retest</a>
 </nav>
 {% include "vulns/partials/list_filters.html" %}
 
-
-<div class="card">
+<div class="card card--table">
     {% if findings %}
     <div class="table-wrap">
-        <table class="op-table">
-            <thead>
-                <tr>
-                    <th>Finding</th>
-                    <th>Severity</th>
-                    <th>CVSS</th>
-                    <th>Status</th>
-                    {% if not is_client %}<th>Review</th>{% endif %}
-                    <th>Assignee</th>
-                    <th>SLA</th>
-                </tr>
-            </thead>
+        <table class="op-table op-table--findings">
+            <thead><tr><th>Severity</th><th>Finding</th><th>Proof trail</th><th>Status</th><th>Deadline</th><th>Assignee</th></tr></thead>
             <tbody>
             {% for f in findings %}
             <tr class="row-link" data-href="{{ f.get_absolute_url }}">
+                <td>{% include "includes/score.html" %}</td>
                 <td>
                     <a href="{{ f.get_absolute_url }}" class="op-finding">{{ f.title }}</a>
-                    {% if f.host %}<div class="op-finding-sub">{{ f.host }}{% if f.port %}:{{ f.port }}{% endif %}</div>{% endif %}
+                    {% if f.host %}<div class="op-finding-sub text-mono">{{ f.host }}{% if f.port %}:{{ f.port }}{% endif %}</div>{% endif %}
                 </td>
-                <td><span class="sig sig--{{ f.severity }}">{{ f.get_severity_display }}</span></td>
-                <td><span class="cvss-num" style="color:{{ f.severity_color }}">{{ f.cvss_score|floatformat:1 }}</span></td>
-                <td><span class="badge badge-{{ f.status }}">{{ f.get_status_display }}</span></td>
-                {% if not is_client %}<td><span class="badge badge-{{ f.review_state }}">{{ f.get_review_state_display }}</span></td>{% endif %}
+                <td>{% include "includes/trail.html" %}</td>
+                <td>{{ f.get_status_display }}</td>
+                <td>
+                    {% if f.sla_status == 'overdue' %}<span class="sig sig--red" title="Due {{ f.due_date|date:'M j, Y' }}">Overdue</span>
+                    {% elif f.sla_status == 'due_soon' %}<span class="sig sig--gold" title="Due {{ f.due_date|date:'M j, Y' }}">Due soon</span>
+                    {% elif f.sla_status == 'on_track' %}<span class="status-on-track" title="Due {{ f.due_date|date:'M j, Y' }}">On track</span>
+                    {% else %}<span class="text-muted">None</span>{% endif %}
+                </td>
                 <td>
                     {% if f.assigned_to %}<span class="mini-avatar" role="img" aria-label="Assigned to {{ f.assigned_to }}" title="{{ f.assigned_to }}">{{ f.assigned_to.initials }}</span>
-                    {% else %}<span class="text-muted">—</span>{% endif %}
-                </td>
-                <td>
-                    {% if f.sla_status == 'overdue' %}<span class="sig sig--red" title="Due {{ f.due_date|date:'M d, Y' }}">overdue</span>
-                    {% elif f.sla_status == 'due_soon' %}<span class="sig sig--gold" title="Due {{ f.due_date|date:'M d, Y' }}">due soon</span>
-                    {% elif f.sla_status == 'on_track' %}<span class="status-on-track">On track</span>
-                    {% else %}<span class="text-muted">—</span>{% endif %}
+                    {% else %}<span class="text-muted">None</span>{% endif %}
                 </td>
             </tr>
             {% endfor %}
             </tbody>
         </table>
     </div>
+    <p class="trail-key">Proof trail: <b>E</b>vidence attached, <b>R</b>eview approved, <b>F</b>ix reported, fix <b>V</b>erified by a retest.</p>
     {% include "includes/pagination.html" %}
     {% else %}
     <div class="empty-state">

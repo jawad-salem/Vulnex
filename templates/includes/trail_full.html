@@ -1,0 +1,4 @@
+<ol class="trail-full" aria-label="Proof trail">
+    {% for step in trail %}<li class="is-{{ step.state }}"><b>{{ step.name }}</b>{% if step.url %}<a href="{{ step.url }}">{{ step.detail }}</a>{% else %}<span>{{ step.detail }}</span>{% endif %}</li>
+    {% endfor %}
+</ol>

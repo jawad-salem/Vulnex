@@ -1,0 +1,2 @@
+{# Compact proof trail. Pass f=finding, annotated with evidence_total in lists. #}
+<ol class="trail" aria-label="Proof trail">{% for step in f.proof_trail %}<li class="is-{{ step.state }}" title="{{ step.name }}: {{ step.detail }}"><span aria-hidden="true">{{ step.name|first }}</span><span class="sr-only">{{ step.name }}: {{ step.detail }}</span></li>{% endfor %}</ol>

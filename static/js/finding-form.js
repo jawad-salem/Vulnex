@@ -136,8 +136,10 @@
         var badge = document.getElementById('cvssBadge');
 
         if (iss <= 0) {
-            badge.textContent = 'Info — 0.0';
-            badge.className = 'badge badge-lg badge-info';
+            // Without impact there is no score. A rating stated by the source is kept.
+            var stated = preview.dataset.statedSeverity;
+            badge.textContent = stated ? stated + ', as stated by the source' : 'Info — 0.0';
+            badge.className = 'badge badge-lg badge-' + (stated ? stated.toLowerCase() : 'info');
             preview.style.display = 'flex';
             return;
         }

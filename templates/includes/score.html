@@ -1,0 +1,2 @@
+{# Severity tile. Pass f=finding; large=1 for the detail page. #}
+<span class="score score--{{ f.severity }}{% if large %} score--large{% endif %}"{% if f.cvss_score is None %} title="Not scored. Severity was stated by the source."{% endif %}><span class="score__value">{% if f.cvss_score is None %}<span aria-hidden="true">–</span><span class="sr-only">Not scored</span>{% else %}{{ f.cvss_score|floatformat:1 }}{% endif %}</span>{{ f.get_severity_display }}</span>

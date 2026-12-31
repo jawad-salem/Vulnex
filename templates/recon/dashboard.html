@@ -3,7 +3,7 @@
 {% block title %}Recon — {{ engagement.name }} — Vulnex{% endblock %}
 {% block breadcrumbs %}
 <nav class="breadcrumbs">
-    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:24 }}</a>
+    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:44 }}</a>
     <span class="bc-sep">/</span>
     <span class="bc-current">Recon</span>
 </nav>
@@ -11,25 +11,25 @@
 {% block content %}
 <div class="page-header">
     <div>
-        <h1 class="page-title">Recon</h1>
-        <p class="page-subtitle">Discovered hosts, services &amp; scan jobs</p>
+        <h1 class="page-title">Assets and recon</h1>
+        <p class="page-subtitle">Discovered hosts, services and scan jobs</p>
     </div>
     <div class="btn-group">
         <a href="{% url 'recon:dashboard' engagement.pk %}" class="btn">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"/></svg>
-            Sync
+            Refresh
         </a>
-        <button type="button" class="btn btn-primary" data-toggle-panel="newscanPanel" aria-expanded="false" aria-controls="newscanPanel">▷ New scan</button>
+        <button type="button" class="btn btn-primary" data-toggle-panel="newscanPanel" aria-expanded="false" aria-controls="newscanPanel">New scan</button>
     </div>
 </div>
 
-<div class="opstat-strip">
-    <div class="opstat"><div class="opstat-label">Hosts</div><div class="opstat-value">{{ recon_stats.hosts }}</div></div>
-    <div class="opstat"><div class="opstat-label">Open ports</div><div class="opstat-value" style="color:var(--accent)">{{ recon_stats.open_ports }}</div></div>
-    <div class="opstat"><div class="opstat-label">Services</div><div class="opstat-value">{{ recon_stats.services }}</div></div>
-    <div class="opstat"><div class="opstat-label">Scans run</div><div class="opstat-value">{{ recon_stats.scans_run }}</div></div>
-    <div class="opstat"><div class="opstat-label">Running</div><div class="opstat-value">{{ recon_stats.running }}</div>{% if recon_stats.running %}<div class="opstat-tag" style="color:var(--low);background:color-mix(in srgb,var(--low) 14%,transparent)">active</div>{% endif %}</div>
-</div>
+<dl class="figures mb-4">
+    <div><dt>Hosts</dt><dd>{{ recon_stats.hosts }}</dd></div>
+    <div><dt>Open ports</dt><dd>{{ recon_stats.open_ports }}</dd></div>
+    <div><dt>Services</dt><dd>{{ recon_stats.services }}</dd></div>
+    <div><dt>Scans run</dt><dd>{{ recon_stats.scans_run }}</dd></div>
+    <div><dt>Running now</dt><dd>{{ recon_stats.running }}</dd></div>
+</dl>
 
 <!-- Collapsible "New scan" panel (revealed by the New scan button) -->
 <div class="newscan-panel" id="newscanPanel" hidden>

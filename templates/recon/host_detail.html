@@ -4,7 +4,7 @@
 <nav class="breadcrumbs">
     <a href="{% url 'engagements:list' %}">Engagements</a>
     <span class="bc-sep">&#8250;</span>
-    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:20 }}</a>
+    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:44 }}</a>
     <span class="bc-sep">&#8250;</span>
     <a href="{% url 'recon:dashboard' engagement.pk %}">Recon</a>
     <span class="bc-sep">&#8250;</span>
@@ -17,7 +17,7 @@
         <h1 class="page-title text-mono">{{ host.hostname }}</h1>
         <p class="page-subtitle">
             <a href="{% url 'recon:dashboard' engagement.pk %}">{{ engagement.name }} — Recon</a>
-            {% if host.ip_address %}&middot; <span class="text-mono">{{ host.ip_address }}</span>{% endif %}
+            {% if host.ip_address %}, <span class="text-mono">{{ host.ip_address }}</span>{% endif %}
         </p>
     </div>
     {% if can_edit %}

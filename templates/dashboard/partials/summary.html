@@ -1,30 +1,7 @@
-<!-- ── Stat strip ── -->
-<div class="dashboard-summary">
-    <div class="opstat">
-        <div class="opstat-label">Active engagements</div>
-        <div class="opstat-value">{{ active_engagements }}</div>
-        {% if in_test_count %}<div class="opstat-tag">{{ in_test_count }} in test</div>{% endif %}
-    </div>
-    <div class="opstat">
-        <div class="opstat-label">Open findings</div>
-        <div class="opstat-value">{{ open_findings_count }}</div>
-        <div class="opstat-sub">across all engagements</div>
-    </div>
-    <div class="opstat">
-        <div class="opstat-label">Critical</div>
-        <div class="opstat-value {% if critical_open %}is-critical{% endif %}">{{ critical_open }}</div>
-        <div class="opstat-sub {% if critical_open %}is-critical{% endif %}">{% if critical_open %}requires escalation{% else %}none open{% endif %}</div>
-    </div>
-    {% if not user.is_client %}
-    <div class="opstat">
-        <div class="opstat-label">Awaiting review</div>
-        <div class="opstat-value">{{ awaiting_review }}</div>
-        <div class="opstat-sub">waiting for peer review</div>
-    </div>
-    {% endif %}
-    <div class="opstat">
-        <div class="opstat-label">Overdue findings</div>
-        <div class="opstat-value {% if overdue_count %}is-warn{% endif %}">{{ overdue_count }}</div>
-        <div class="opstat-sub {% if overdue_count %}is-warn{% endif %}">{% if overdue_count %}past due date{% else %}all on track{% endif %}</div>
-    </div>
-</div>
+<dl class="figures">
+    <div><dt>Open findings</dt><dd>{{ open_findings_count }}</dd></div>
+    <div{% if critical_open %} class="is-critical"{% endif %}><dt>Critical and open</dt><dd>{{ critical_open }}</dd></div>
+    <div{% if overdue_count %} class="is-warn"{% endif %}><dt>Past their deadline</dt><dd>{{ overdue_count }}</dd></div>
+    {% if not user.is_client %}<div><dt>Waiting for review</dt><dd>{{ awaiting_review }}</dd></div>
+    <div><dt>Assigned to you</dt><dd>{{ my_assigned_count }}</dd></div>{% endif %}
+</dl>

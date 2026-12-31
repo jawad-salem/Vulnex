@@ -1,0 +1,42 @@
+/* Score tile and proof trail: the two signals every finding carries. */
+.score { display:inline-flex; align-items:center; gap:10px; white-space:nowrap; font-size:14px; }
+.score__value {
+    display:inline-grid; place-items:center; min-width:42px; height:30px; padding:0 6px; border-radius:var(--radius);
+    font-size:16px; font-weight:750; font-variant-numeric:tabular-nums; color:#fff; background:var(--info-solid);
+}
+.score--critical .score__value { background:var(--critical-solid); }
+.score--high .score__value { background:var(--high-solid); }
+.score--medium .score__value { background:var(--medium-solid); color:#1b1f2a; }
+.score--low .score__value { background:var(--low-solid); }
+.score--large { flex-direction:column; align-items:stretch; gap:6px; text-align:center; font-weight:650; font-size:15px; }
+.score--large .score__value { min-width:88px; height:72px; font-size:36px; letter-spacing:-.02em; }
+
+/* Compact: four lettered steps. State is shown by fill and outline, not colour alone. */
+.trail { display:inline-flex; list-style:none; }
+.trail li {
+    position:relative;     display:grid; place-items:center; width:25px; height:25px; margin-left:-1px; border:1px solid var(--border);
+    background:var(--bg-card); color:var(--text-muted); font-size:13px; font-weight:650;
+}
+.trail li:first-child { margin-left:0; border-radius:var(--radius) 0 0 var(--radius); }
+.trail li:last-child { border-radius:0 var(--radius) var(--radius) 0; }
+.trail .is-done { background:var(--success); border-color:var(--success); color:var(--bg-card); }
+.trail .is-active { border-color:var(--accent); color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+.trail .is-failed { border-color:var(--critical); color:var(--critical); box-shadow:inset 0 -4px var(--critical); }
+.trail .is-skipped { color:var(--text-muted); text-decoration:line-through; background:var(--bg-secondary); }
+
+/* Full: the same four steps with what is known about each. */
+.trail-full { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); list-style:none; border-top:1px solid var(--border-light); }
+.trail-full li { position:relative; padding:14px 18px 16px; border-top:4px solid var(--border); margin-top:-1px; }
+.trail-full li + li { border-left:1px solid var(--border-light); }
+.trail-full b { display:block; font-weight:650; }
+.trail-full span, .trail-full a { color:var(--text-secondary); font-size:14px; }
+.trail-full .is-done { border-top-color:var(--success); }
+.trail-full .is-active { border-top-color:var(--accent); background:var(--accent-bg); }
+.trail-full .is-failed { border-top-color:var(--critical); }
+.trail-full .is-failed span { color:var(--critical); font-weight:650; }
+.trail-full .is-skipped { border-top-style:dotted; }
+.trail-key { margin-top:14px; font-size:13px; color:var(--text-muted); }
+@media (max-width:650px) {
+    .trail-full { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .trail-full li:nth-child(3) { border-left:0; }
+}

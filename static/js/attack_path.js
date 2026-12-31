@@ -149,7 +149,7 @@
             refX: 10, refY: 5, markerWidth: 8, markerHeight: 8,
             orient: 'auto-start-reverse',
         }, defs);
-        svg('path', { d: 'M0,0 L10,5 L0,10 z', fill: '#cbd5e1' }, marker);
+        svg('path', { d: 'M0,0 L10,5 L0,10 z', 'class': 'ap-arrow' }, marker);
 
         var positions = layout(nodes, edges, width, height);
 
@@ -161,7 +161,7 @@
             var dx = (p2.x - p1.x) / length, dy = (p2.y - p1.y) / length;
             var line = svg('line', {
                 x1: p1.x + dx * 21, y1: p1.y + dy * 21, x2: p2.x - dx * 23, y2: p2.y - dy * 23,
-                stroke: '#cbd5e1', 'stroke-width': 1.5,
+                'stroke-width': 1.5,
                 'marker-end': 'url(#ap-arrow)',
                 'class': 'ap-edge',
             }, root);
@@ -183,7 +183,7 @@
             var label = e.technique;
             if (e.mitre) label += ' (' + e.mitre + ')';
             var t = svg('text', {
-                x: mx, y: my, fill: '#94a3b8', 'font-size': 11,
+                x: mx, y: my, 'font-size': 11,
                 'text-anchor': 'middle', 'class': 'ap-edge-label',
             }, root);
             t.textContent = label;
@@ -201,15 +201,15 @@
             var color = KIND_COLOR[n.kind] || '#64748b';
             var g = svg('g', { 'class': 'ap-node', transform: 'translate(' + p.x + ',' + p.y + ')' }, root);
             svg('title', {}, g).textContent = n.label;
-            svg('circle', { r: 18, fill: color, stroke: '#1f2638', 'stroke-width': 2 }, g);
+            svg('circle', { r: 18, fill: color, 'stroke-width': 2 }, g);
             var lbl = svg('text', {
                 y: 36, 'text-anchor': 'middle', 'font-size': 12,
-                fill: '#e6edf3', 'class': 'ap-node-label',
+                'class': 'ap-node-label',
             }, g);
             lbl.textContent = n.label.length > 28 ? n.label.slice(0, 27) + '…' : n.label;
             var sub = svg('text', {
                 y: 50, 'text-anchor': 'middle', 'font-size': 10,
-                fill: '#8b949e',
+                'class': 'ap-node-sub',
             }, g);
             sub.textContent = n.kind;
         });

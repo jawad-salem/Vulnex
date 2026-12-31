@@ -2,7 +2,7 @@
 {% block title %}Edit comment — {{ finding.title }} — Vulnex{% endblock %}
 {% block breadcrumbs %}
 <nav class="breadcrumbs">
-    <a href="{% url 'engagements:detail' finding.engagement.pk %}">{{ finding.engagement.name|truncatechars:20 }}</a>
+    <a href="{% url 'engagements:detail' finding.engagement.pk %}">{{ finding.engagement.name|truncatechars:44 }}</a>
     <span class="bc-sep">&#8250;</span>
     <a href="{% url 'vulns:detail' finding.pk %}">{{ finding.title|truncatechars:30 }}</a>
     <span class="bc-sep">&#8250;</span>

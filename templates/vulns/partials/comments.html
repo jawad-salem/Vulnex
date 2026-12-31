@@ -12,7 +12,7 @@
                         <div class="dcomment__head">
                             <span class="dcomment__author">{{ c.author|default:"(deleted user)" }}</span>
                             {% if c.author %}<span class="dcomment__role">{{ c.author.get_role_display }}</span>{% endif %}
-                            <span class="dcomment__time">{{ c.created_at|timesince }} ago{% if c.edited_at %} · edited{% endif %}</span>
+                            <span class="dcomment__time">{{ c.created_at|timesince }} ago{% if c.edited_at %}, edited{% endif %}</span>
                             {% if c.internal_only %}<span class="badge badge-warn">Internal</span>{% endif %}
                             {% if c.is_review_feedback %}<span class="badge badge-info">Review</span>{% endif %}
                         </div>

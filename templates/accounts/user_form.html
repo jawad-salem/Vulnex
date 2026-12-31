@@ -6,7 +6,7 @@
         <h1 class="page-title">{{ title }}</h1>
         <p class="page-subtitle">
             <a href="{% url 'accounts:user_list' %}">Users</a>
-            {% if target_user %} &middot; {{ target_user.username }}{% endif %}
+            {% if target_user %}, {{ target_user.username }}{% endif %}
         </p>
     </div>
     <a href="{% url 'accounts:user_list' %}" class="btn">Cancel</a>

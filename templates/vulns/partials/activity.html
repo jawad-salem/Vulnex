@@ -9,8 +9,8 @@
                 <li class="tl-item tl-{{ e.kind }}">
                     <span class="tl-dot" aria-hidden="true"></span>
                     <div class="tl-card">
-                        <div class="tl-head"><span class="tl-title">{{ e.title }}</span><span class="tl-time">{{ e.ts|date:"M j, Y · H:i" }}</span></div>
-                        <div class="tl-meta">{% if e.who %}{{ e.who }}{% else %}<span class="text-muted">system</span>{% endif %}{% if e.meta %} · {{ e.meta }}{% endif %}</div>
+                        <div class="tl-head"><span class="tl-title">{{ e.title }}</span><span class="tl-time">{{ e.ts|date:"M j, Y, H:i" }}</span></div>
+                        <div class="tl-meta">{% if e.who %}{{ e.who }}{% else %}<span class="text-muted">system</span>{% endif %}{% if e.meta %}, {{ e.meta }}{% endif %}</div>
                     </div>
                 </li>
                 {% endfor %}

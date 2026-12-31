@@ -16,7 +16,7 @@
                 {% for note in notes|slice:":3" %}
                 <div class="note-item">
                     <div class="flex items-center gap-2 mb-2">
-                        <span class="mini-avatar" style="background:{{ note.author.avatar_color }}">{{ note.author.initials }}</span>
+                        <span class="mini-avatar">{{ note.author.initials }}</span>
                         <div><div class="text-sm font-semibold">{{ note.author|default:"Unknown" }}</div><div class="text-xs text-muted">{{ note.created_at|timesince }} ago</div></div>
                     </div>
                     <div class="note-content">{{ note.content|linebreaksbr }}</div>

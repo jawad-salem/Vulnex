@@ -44,6 +44,12 @@
         }
     });
     document.addEventListener('click', event => {
+        if (event.target.closest('[data-theme-toggle]')) {
+            const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            document.documentElement.dataset.theme = next;
+            localStorage.setItem('theme', next);
+            return;
+        }
         const confirm = event.target.closest('[data-confirm]');
         if (confirm && !window.confirm(confirm.dataset.confirm)) { event.preventDefault(); return; }
         const dismiss = event.target.closest('[data-dismiss-parent]');

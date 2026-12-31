@@ -5,6 +5,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Vulnex{% endblock %}</title>
+    <script nonce="{{ request.csp_nonce }}">
+        // Set before first paint so the page never flashes in the other theme.
+        document.documentElement.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    </script>
     <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
     {% include "includes/styles.html" %}
     {% block extra_css %}{% endblock %}
@@ -35,7 +39,6 @@
                 {% endif %}
 
                 {% block breadcrumbs %}{% endblock %}
-                {% include "includes/engagement_workspace.html" %}
                 {% block content %}{% endblock %}
             </div>
         </main>

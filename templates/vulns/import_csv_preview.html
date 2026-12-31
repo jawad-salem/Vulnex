@@ -2,7 +2,7 @@
 {% block title %}CSV import preview — {{ engagement.name }} — Vulnex{% endblock %}
 {% block breadcrumbs %}
 <nav class="breadcrumbs">
-    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:20 }}</a>
+    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:44 }}</a>
     <span class="bc-sep">&#8250;</span>
     <a href="{% url 'vulns:import_csv' engagement.pk %}">CSV import</a>
     <span class="bc-sep">&#8250;</span>
@@ -14,9 +14,7 @@
     <div>
         <h1 class="page-title">CSV import preview</h1>
         <p class="page-subtitle">
-            {{ new_items|length }} new &middot;
-            {{ dup_items|length }} duplicate(s) &middot;
-            {{ row_errors|length }} row error(s)
+            {{ new_items|length }} new, {{ dup_items|length }} duplicate(s), {{ row_errors|length }} row error(s)
         </p>
     </div>
     <a href="{% url 'vulns:import_csv' engagement.pk %}" class="btn">Cancel</a>

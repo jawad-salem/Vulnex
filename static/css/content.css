@@ -22,7 +22,7 @@
 .prose blockquote {
     margin: 8px 0 12px;
     padding: 6px 12px;
-    border-left: 3px solid var(--accent, #7a6bff);
+    border-left: 3px solid var(--accent);
     background: var(--bg-primary);
     color: var(--text-secondary);
     border-radius: 0 var(--radius) var(--radius) 0;
@@ -52,7 +52,7 @@
     width: 100%;
     border-collapse: collapse;
     margin: 8px 0 12px;
-    font-size: 12.5px;
+    font-size: 13px;
 }
 .prose th, .prose td {
     border: 1px solid var(--border-light);
@@ -70,7 +70,7 @@
     margin: 14px 0;
 }
 .prose a {
-    color: var(--accent, #7a6bff);
+    color: var(--accent);
     text-decoration: underline;
     text-underline-offset: 2px;
 }
@@ -96,7 +96,6 @@
     color: var(--text-secondary);
     cursor: pointer;
     border-radius: var(--radius) var(--radius) 0 0;
-    letter-spacing: 0.01em;
 }
 .md-tab:hover { color: var(--text-primary); }
 .md-tab.active {
@@ -202,7 +201,7 @@ code {
 }
 .pagination .current {
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     font-weight: 600;
 }
 .pagination .disabled {
@@ -237,16 +236,6 @@ code {
     margin-bottom: 24px;
 }
 
-/* ── Charts ── */
-.chart-container {
-    position: relative;
-    height: 220px;
-}
-.chart-container-wide {
-    position: relative;
-    height: 200px;
-}
-
 /* ── Breadcrumbs ── */
 .breadcrumbs {
     display: flex;
@@ -266,7 +255,7 @@ code {
 }
 .breadcrumbs .bc-sep {
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: 12px;
 }
 .breadcrumbs .bc-current {
     color: var(--text-primary);
@@ -274,7 +263,7 @@ code {
 
 .tech-tag {
     display: inline-block;
-    font-size: 11px;
+    font-size: 12px;
     padding: 2px 8px;
     border-radius: 4px;
     background: var(--accent-bg);

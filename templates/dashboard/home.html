@@ -12,12 +12,6 @@
             {% include "dashboard/partials/engagements.html" %}
         </div>
         <aside class="dashboard-rail" aria-label="Workspace context">
-            {% if not user.is_client %}<section class="rail-section">
-                <p class="eyebrow">Your workload</p>
-                <div class="finding-total">{{ my_assigned_count }} <span>assigned to you</span></div>
-                <p class="text-secondary">{{ my_assigned_overdue }} overdue · {{ due_soon_count }} due soon across your engagements</p>
-                <a class="rail-link" href="{% url 'engagements:list' %}">Open engagements ↗</a>
-            </section>{% endif %}
             {% include "dashboard/partials/activity.html" %}
         </aside>
     </div>

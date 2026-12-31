@@ -2,7 +2,7 @@
 {% block title %}Import preview — {{ engagement.name }} — Vulnex{% endblock %}
 {% block breadcrumbs %}
 <nav class="breadcrumbs">
-    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:20 }}</a>
+    <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name|truncatechars:44 }}</a>
     <span class="bc-sep">&#8250;</span>
     <a href="{% url 'vulns:import' engagement.pk %}">Import</a>
     <span class="bc-sep">&#8250;</span>
@@ -14,7 +14,7 @@
     <div>
         <h1 class="page-title">Import preview</h1>
         <p class="page-subtitle">
-            {{ tool|capfirst }} · {{ new_items|length }} new · {{ dup_items|length }} duplicate(s)
+            {{ tool|capfirst }}, {{ new_items|length }} new, {{ dup_items|length }} duplicate(s)
         </p>
     </div>
     <a href="{% url 'vulns:import' engagement.pk %}" class="btn">Cancel</a>

@@ -1,49 +1,81 @@
-/* ══════════════════════════════════════════════════════════════════
-   VULNEX · OPERATOR CONSOLE
-   Purposeful, low-noise, instrument-grade. Near-monochrome neutral slate;
-   saturated color reserved exclusively for severity/status meaning.
-   One restrained accent — signal teal. Hairline structure. Mono for data.
-   Token names are preserved 1:1 from the original theme so every template
-   reskins with no markup changes.
-   ══════════════════════════════════════════════════════════════════ */
+/* Design tokens, fonts, reset and small utilities.
+   Red, orange, yellow and blue are reserved for severity. Everything else is
+   neutral or the aubergine accent. Components read tokens, never raw colours. */
+@font-face { font-family:'Atkinson Hyperlegible Next'; font-weight:200 800; font-display:swap; src:url('../fonts/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2') format('woff2'); unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family:'Atkinson Hyperlegible Next'; font-weight:200 800; font-display:swap; src:url('../fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2') format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family:'Atkinson Hyperlegible Mono'; font-weight:200 800; font-display:swap; src:url('../fonts/atkinson-hyperlegible-mono-latin-ext-wght-normal.woff2') format('woff2'); unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0; }
+@font-face { font-family:'Atkinson Hyperlegible Mono'; font-weight:200 800; font-display:swap; src:url('../fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2') format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+2000-206F,U+20AC,U+2122,U+2212; }
+
 :root {
-    --bg-primary: #0a0d12;     /* app canvas            */
-    --bg-secondary: #0e1217;   /* sidebar / panels      */
-    --bg-tertiary: #1a212b;    /* raised chips / inputs */
-    --bg-card: #131922;        /* cards                 */
-    --bg-hover: #1e2731;
-    --bg-input: #11161d;
+    color-scheme: light;
+    --bg-primary: #e8ecf0;     /* page */
+    --bg-secondary: #f4f6f8;   /* quiet panel */
+    --bg-tertiary: #e3e8ed;    /* chips, neutral buttons */
+    --bg-card: #ffffff;        /* working surface */
+    --bg-hover: #eef2f5;
+    --bg-input: #ffffff;
+    --text-primary: #1b1f2a;
+    --text-secondary: #485262;
+    --text-muted: #586473;
+    --border: #c6ced7;
+    --border-light: #dde3e9;
 
-    --text-primary: #e7edf3;
-    --text-secondary: #93a0b0;
-    --text-muted: #5a6675;
+    --accent: #6a2a5b;
+    --accent-light: #4f1c43;   /* stronger accent: hover and text on tint */
+    --on-accent: #ffffff;
+    --accent-bg: #f3e8f0;
+    --link: #6a2a5b;
 
-    --border: #262e39;
-    --border-light: #1a212a;
+    /* Severity as text */
+    --critical: #ae1f29;
+    --high: #a83f0d;
+    --medium: #775500;
+    --low: #265f9f;
+    --info: #55606e;
+    --success: #1b6847;
+    --warning: #775500;
+    --danger: #ae1f29;
+    --shadow: 0 12px 32px rgb(27 31 42 / .18);
 
-    /* The ONLY brand color — signal teal */
-    --accent: #16b8a6;
-    --accent-light: #2ad6c2;
-    --accent-bg: rgba(22, 184, 166, 0.13);
-    --link: #83bdb5;
+    /* Severity as a solid tile, the same in both themes */
+    --critical-solid: #b3202a;
+    --high-solid: #c4490f;
+    --medium-solid: #efbd3a;
+    --low-solid: #3a72b5;
+    --info-solid: #66717e;
 
-    /* Severity — the loud signals */
-    --critical: #f25a52;
-    --high: #f3974a;
-    --medium: #e3b341;
-    --low: #59a6ff;
-    --info: #8b94a3;
-
-    --success: #3fb86b;
-    --warning: #e3b341;
-    --danger: #f25a52;
-
-    /* Sharper, instrument-like geometry */
-    --radius: 6px;
-    --radius-lg: 10px;
-
-    --font: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --radius: 4px;
+    --radius-lg: 8px;
+    --font: 'Atkinson Hyperlegible Next', 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, Consolas, monospace;
+}
+:root[data-theme='dark'] {
+    color-scheme: dark;
+    --bg-primary: #18151b;
+    --bg-secondary: #1f1b23;
+    --bg-tertiary: #322c37;
+    --bg-card: #242029;
+    --bg-hover: #2c2732;
+    --bg-input: #1b171f;
+    --text-primary: #f0ecf2;
+    --text-secondary: #c2b9c7;
+    --text-muted: #a69cac;
+    --border: #453d4c;
+    --border-light: #342e3a;
+    --accent: #dba4cd;
+    --accent-light: #ecc8e2;
+    --on-accent: #2c1127;
+    --accent-bg: #3b2637;
+    --link: #e2b1d6;
+    --critical: #ff8d88;
+    --high: #ffa474;
+    --medium: #ecc262;
+    --low: #92bff2;
+    --info: #b0b8c2;
+    --success: #7acca2;
+    --warning: #ecc262;
+    --danger: #ff8d88;
+    --shadow: 0 12px 32px rgb(0 0 0 / .5);
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -52,17 +84,19 @@ body {
     font-family: var(--font);
     background: var(--bg-primary);
     color: var(--text-primary);
-    font-size: 14px;
+    font-size: 15px;
     line-height: 1.5;
 }
+button, input, select, textarea { font: inherit; }
+::selection { background: var(--accent); color: var(--on-accent); }
 
 a { color: var(--link); text-decoration: none; }
 a:hover { color: var(--accent-light); }
 
 /* ── Utility classes ── */
-.text-mono { font-family: var(--font-mono); }
-.text-sm { font-size: 12px; }
-.text-xs { font-size: 11px; }
+.text-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.text-sm { font-size: 14px; }
+.text-xs { font-size: 13px; }
 .text-secondary { color: var(--text-secondary); }
 .text-muted { color: var(--text-muted); }
 .text-right { text-align: right; }
@@ -108,7 +142,6 @@ a:hover { color: var(--accent-light); }
 .section-title {
     font-size: 14px;
     font-weight: 600;
-    color: var(--accent-light);
     margin-bottom: 6px;
 }
 

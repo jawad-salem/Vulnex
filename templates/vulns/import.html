@@ -5,8 +5,7 @@
     <div>
         <h1 class="page-title">Import vulnerabilities</h1>
         <p class="page-subtitle">
-            <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name }}</a>
-            &middot; Import from vulnerability scanners
+            <a href="{% url 'engagements:detail' engagement.pk %}">{{ engagement.name }}</a>: import from vulnerability scanners
         </p>
     </div>
     <div class="flex gap-2">
@@ -52,83 +51,23 @@
         </form>
     </div>
 
-    <aside class="scanner-manifest card">
-        <header class="manifest-head">
-            <span class="manifest-tag">Manifest</span>
-            <span class="manifest-count">06 &middot; Formats</span>
-        </header>
-
-        <ol class="manifest-list">
-            <li class="manifest-row">
-                <span class="manifest-num">01</span>
-                <span class="manifest-name">Nuclei</span>
-                <span class="manifest-type" data-kind="json">json</span>
-                <code class="manifest-cmd">-json</code>
-            </li>
-            <li class="manifest-row">
-                <span class="manifest-num">02</span>
-                <span class="manifest-name">Nikto</span>
-                <span class="manifest-type" data-kind="json">json</span>
-                <code class="manifest-cmd">-Format json</code>
-            </li>
-            <li class="manifest-row">
-                <span class="manifest-num">03</span>
-                <span class="manifest-name">Burp Suite</span>
-                <span class="manifest-type" data-kind="xml">xml</span>
-                <code class="manifest-cmd">issues export</code>
-            </li>
-            <li class="manifest-row">
-                <span class="manifest-num">04</span>
-                <span class="manifest-name">Nessus</span>
-                <span class="manifest-type" data-kind="xml">xml</span>
-                <code class="manifest-cmd">.nessus v2</code>
-            </li>
-            <li class="manifest-row">
-                <span class="manifest-num">05</span>
-                <span class="manifest-name">OWASP ZAP</span>
-                <span class="manifest-type" data-kind="json">json</span>
-                <code class="manifest-cmd">json report</code>
-            </li>
-            <li class="manifest-row">
-                <span class="manifest-num">06</span>
-                <span class="manifest-name">Semgrep</span>
-                <span class="manifest-type" data-kind="sast">sast</span>
-                <code class="manifest-cmd">semgrep --json</code>
-            </li>
-        </ol>
-
-        <div class="manifest-rule" aria-hidden="true"></div>
-
-        <section class="manifest-notes">
-            <header class="manifest-head">
-                <span class="manifest-tag">Notes</span>
-                <span class="manifest-count">04 entries</span>
-            </header>
-
-            <dl class="manifest-dl">
-                <div class="manifest-dl-row">
-                    <dt>Severity</dt>
-                    <dd>Taken from the tool; CVSS auto-computed where possible.</dd>
-                </div>
-                <div class="manifest-dl-row">
-                    <dt>Dedup</dt>
-                    <dd>On <em>title · host · port · endpoint · parameter</em>. Skipped on re-import.</dd>
-                </div>
-                <div class="manifest-dl-row">
-                    <dt>Editable</dt>
-                    <dd>Every imported finding remains editable afterwards.</dd>
-                </div>
-                <div class="manifest-dl-row">
-                    <dt>Nmap</dt>
-                    <dd>Use <a href="{% url 'recon:dashboard' engagement.pk %}">Recon</a>, not this page.</dd>
-                </div>
-            </dl>
-        </section>
-
-        <footer class="manifest-foot">
-            <span class="manifest-foot-dot">●</span>
-            <span>vulnex.parsers · v1 · 6 parsers registered</span>
-        </footer>
+    <aside class="card import-guide">
+        <h2 class="card-title">What you can import</h2>
+        <dl>
+            <div><dt>Nuclei</dt><dd>JSON, from <code>-json</code></dd></div>
+            <div><dt>Nikto</dt><dd>JSON, from <code>-Format json</code></dd></div>
+            <div><dt>Burp Suite</dt><dd>XML, from the issues export</dd></div>
+            <div><dt>Nessus</dt><dd><code>.nessus</code> v2 file</dd></div>
+            <div><dt>OWASP ZAP</dt><dd>JSON report</dd></div>
+            <div><dt>Semgrep</dt><dd>JSON, from <code>semgrep --json</code></dd></div>
+        </dl>
+        <h2 class="card-title">What happens</h2>
+        <ul>
+            <li>The severity the tool reported is kept. A CVSS score is only shown when the tool supplied one.</li>
+            <li>A finding with the same title, host, port, endpoint and parameter is skipped.</li>
+            <li>Imported findings start as drafts without evidence.</li>
+            <li>For Nmap files, use <a href="{% url 'recon:dashboard' engagement.pk %}">Assets and recon</a>.</li>
+        </ul>
     </aside>
 </div>
 {% endblock %}
