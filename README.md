@@ -1,19 +1,37 @@
 # Vulnex
 
-Open-source workspace for penetration testing: scope, recon, findings, peer review,
-reports, and retest tracking in one Django application.
+A penetration-testing workspace built around one question: **how far is this finding proven?**
+
+Every finding carries a proof trail with four steps: evidence attached, review approved,
+fix reported, fix verified by a retest. The trail is enforced, not decorative. Changing
+the evidence withdraws the approval, and retest attempts can be added but never edited.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Tests](https://github.com/jawad-salem/Vulnex/actions/workflows/test.yml/badge.svg)](https://github.com/jawad-salem/Vulnex/actions/workflows/test.yml)
 
-![My work dashboard with finding queues and engagement context](docs/screenshots/01-dashboard.png)
+![A finding whose reported fix failed its retest](docs/screenshots/07-finding-detail.png)
+
+## The proof trail
+
+| Step | Done when | What Vulnex enforces |
+| --- | --- | --- |
+| **Evidence** | At least one item is attached | Adding, changing or deleting evidence returns an approved or submitted finding to draft. |
+| **Review** | A reviewer approved this exact content | Editing the content or severity withdraws approval. Clients only see approved findings. |
+| **Fix** | The finding is marked remediated | A failed retest reopens it. |
+| **Verify** | A retest confirms the fix | Every attempt keeps its date, tester, outcome and notes. The application offers no way to edit one. |
+
+The same four steps appear on every finding row, and are totalled for each engagement.
+
+Severity is held to the same standard. If a scanner says "high" without supplying CVSS
+metrics, Vulnex keeps "high" and shows the finding as not scored. It does not invent a
+vector to fill the gap.
 
 ## What it does
 
 - **Organize engagements:** clients, members, scope, external authorization references,
   internal scope confirmation, and methodology checklists.
 - **Capture findings:** CVSS v3.1, affected assets, Markdown narratives, evidence,
-  discussion, peer review, remediation deadlines, and retest results.
+  discussion, peer review, remediation deadlines, and a permanent retest history.
 - **Import scanner output:** Nuclei, Nikto, Burp, Nessus, ZAP, Semgrep, and CSV findings
   with deduplication; Nmap XML imports discovered hosts and services.
 - **Run scoped recon:** individual scans, pipelines, and schedules with execution-time
@@ -71,7 +89,7 @@ proxy trust before deploying it.
 
 ## UI tour
 
-Screenshots below were captured from the current application on November 3, 2026
+Screenshots below were captured from the current application on December 31, 2026
 at 1440px width. All records, accounts, hosts, and evidence are synthetic.
 
 ### Engagement workspace
@@ -84,13 +102,21 @@ within reach; red-team engagements also expose attack paths.
 
 ### Findings and review
 
-Queues separate assigned work, review, and retesting. Finding detail combines a
-readable narrative with evidence, review controls, affected assets, and retest data.
+Queues separate assigned work, findings without evidence, review, and retesting.
+Filter further by severity, status, deadline, assignee, and retest outcome.
 
-![Finding detail and review controls](docs/screenshots/07-finding-detail.png)
+![Finding list with severity and proof trail](docs/screenshots/06-findings.png)
+
+The interface follows the system theme, and a toggle switches between light and dark.
+
+![Finding list in the dark theme](docs/screenshots/14-findings-dark.png)
 
 <details>
-<summary>View scope, recon, testing, and finding-list screenshots</summary>
+<summary>View dashboard, scope, recon, and testing screenshots</summary>
+
+#### My work
+
+![Dashboard with work queues](docs/screenshots/01-dashboard.png)
 
 #### Scope and rules of engagement
 
@@ -113,12 +139,6 @@ Apply methodology checklists and record testing status. Seed data includes OWASP
 WSTG checklists; completion counts describe recorded work, not an assurance rating.
 
 ![Methodology checklist](docs/screenshots/05-methodology.png)
-
-#### Finding queues
-
-Filter by severity, status, assignment, review state, and retest status.
-
-![Finding list and filters](docs/screenshots/06-findings.png)
 
 </details>
 
@@ -224,6 +244,7 @@ pip install -r requirements-dev.txt
 # Windows: the scripts use installed Microsoft Edge.
 python scripts/ui_checks.py
 python scripts/capture_readme.py
+# To use an existing Chromium: CHROMIUM_PATH=/path/to/chromium python scripts/ui_checks.py
 ```
 
 These scripts use disposable data and storage, not your project database.
@@ -253,8 +274,12 @@ requires `otp_code` when MFA is enrolled. Password changes invalidate JWTs.
   changing scope does not cancel an already-running probe.
 - RoE prose and engagement time windows are not automatically interpreted as scan policy.
 - Attack paths document a narrative; they do not provide AD enumeration, C2, or live operations.
-- Retest fields describe the latest attempt. Append-only history, evidence-bound review
-  revisions, and report provenance/version lineage remain future work.
+- The retest history is append-only in the application, not tamper-proof storage: a database
+  administrator can still change it, and deleting a finding deletes its history.
+- Approval is withdrawn when content changes, but earlier approved versions are not kept.
+  Report provenance and version lineage remain future work.
+- Findings imported before migration `vulns.0013` may have lost the severity their source
+  stated. The original value was not stored, so re-import or re-rate them.
 - External issue sync, notifications, DOCX export, and richer methodology/evidence
   linkage remain planned. See [logic review](docs/LOGIC_REVIEW.md) and
   [refactoring status](docs/REFACTORING.md).
@@ -266,6 +291,8 @@ updated requirements, apply migrations, collect production static files, and res
 web/Celery processes. Run `python manage.py check --deploy` against your deployment
 configuration. Development `runserver` with debug enabled normally serves source
 static files without `collectstatic`.
+
+Migration `vulns.0014` copies each existing retest into the new history as its first entry.
 
 Migration `reports.0003` moves reports from `media/reports/` to protected storage.
 Stop writers during that migration and retain both media volume mounts. It refuses
@@ -279,4 +306,5 @@ posting exploit details in a public issue.
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). The bundled Atkinson Hyperlegible fonts are licensed under the
+[SIL Open Font License](static/fonts/OFL.txt).

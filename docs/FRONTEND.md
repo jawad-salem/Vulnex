@@ -6,7 +6,7 @@ loads its own layout styles through `extra_css`.
 
 ## Page composition
 
-- `templates/base.html` is the application shell (51 lines). Sidebar, topbar,
+- `templates/base.html` is the application shell. Sidebar, topbar,
   stylesheet loading, and engagement navigation live under `templates/includes/`.
 - `templates/engagements/detail.html` composes the header, overview, scope,
   activity and team partials. The overview gives the work queue the main column
@@ -23,26 +23,42 @@ Partials own a meaningful section of a page. They are not separate applications:
 the parent view supplies their context. Custom template tag libraries must be
 loaded in the partial that uses them.
 
+## Design rules
+
+- **Tokens:** every colour, font and radius comes from `main.css`. Components never use
+  raw colours, so both themes stay complete. `:root[data-theme='dark']` overrides only
+  the values that change.
+- **Severity owns colour:** red, orange, yellow and blue mean severity or a missed
+  deadline. The accent is aubergine; everything else is neutral.
+- **Two signals per finding:** the score tile (`includes/score.html`) and the proof trail
+  (`includes/trail.html` in rows, `includes/trail_full.html` on detail and engagement
+  pages). Use these includes instead of new badges. Annotate list queries with
+  `evidence_total` to avoid one query per row.
+- **State is never colour alone:** trail steps also differ by fill, outline and text for
+  screen readers.
+- **Type:** Atkinson Hyperlegible Next for text and its Mono for hosts, vectors and
+  requests. Both separate 0 from O and 1 from l and I, which matters when copying a host
+  or hash. They are self-hosted, so the CSP needs no font exception.
+- **Copy:** sentence case, no decorative labels, and the action a button names is the
+  action it performs.
+
 ## Stylesheet ownership
 
-`templates/includes/styles.html` defines the shared cascade. The initial split
-preserves the previous source order to avoid changing unrelated pages. It reduces
-file size for maintenance, not total CSS bytes. Some inherited theme overrides
-remain and should be consolidated only with visual checks of affected pages.
+`templates/includes/styles.html` defines the shared cascade; order matters.
 
 | File | Responsibility |
 | --- | --- |
-| `main.css` | Design tokens, reset and small utilities (118 lines) |
+| `main.css` | Fonts, light and dark tokens, reset and small utilities |
 | `shell.css` | Sidebar, topbar and application frame |
 | `controls.css` | Typography, buttons, forms, badges and basic tables |
-| `workflow.css` | Shared workflow, tabs, scope and legacy detail components |
-| `data.css` | Grids, filters, scan feeds and empty/detail states |
+| `workflow.css` | Tabs, figures, scope and notes |
+| `data.css` | Grids, filters and empty/detail states |
 | `content.css` | Prose, Markdown, pagination, breadcrumbs and error pages |
 | `responsive.css` | Existing shared responsive rules |
-| `imports.css` | Scanner import layouts and manifests |
-| `theme.css` | Existing theme refinements, kept in cascade order |
-| `console.css` | Shared console tables, signals, feeds and domain components |
-| `workspace.css` | Workspace navigation, section/rail primitives and focus |
+| `imports.css` | Scanner and CSV import pages |
+| `console.css` | Shared tables, signals, feeds and domain components |
+| `trail.css` | Score tile and proof trail |
+| `workspace.css` | Page titles, figures, section and rail primitives, focus |
 | `engagement-detail.css` | Engagement overview composition |
 | `dashboard.css` | Portfolio dashboard composition |
 | `finding-form.css` | Responsive long-form finding editor |
@@ -55,7 +71,7 @@ colors and use named classes for responsive grids.
 
 ## Interaction modules
 
-- `shell.js`: mobile sidebar, focus handling, confirmation prompts, form loading,
+- `shell.js`: theme toggle, mobile sidebar, focus handling, confirmation prompts, form loading,
   autosubmit controls, shortcuts, and the current workspace section.
 - `tabs.js`: opt-in `[data-tabs]` containers with hash navigation, arrow/Home/End
   keyboard controls, roving focus and ARIA tab/panel relationships.
@@ -88,41 +104,24 @@ The script uses a temporary test database and file directories; it does not seed
 or modify the application's database. Screenshots go to ignored `artifacts/ui/`.
 
 The checks cover dashboard, engagement, finding detail/editor/list, reports,
-recon and methodology at widths 1440, 390 and 320 pixels. They exercise tab
+recon and methodology at widths 1920, 1440, 390 and 320 pixels. They exercise tab
 keyboard navigation, hash links, mobile menu focus, invite-panel expansion,
 CVSS calculation, Markdown preview, client navigation and empty states. They
-also fail on page overflow or browser console errors. This is focused interaction
+also fail on page overflow, browser console errors, or text below WCAG AA
+contrast in either theme. Set `UI_CHECK` to one test name to run it alone. This is focused interaction
 coverage, not a complete accessibility audit or a pixel-diff baseline.
 
 
-## Operator workflow refinement
+## Navigation and queues
 
-- Engagement navigation: Overview, Scope, Assets & recon, Testing, Findings and
-  Reports; Vault and red-team attack paths remain under More. Review and Retest
-  are finding queues. Scope links retain keyboard-accessible hash navigation.
-- My work defaults to assigned findings and provides paginated open, review and
-  retest queues. Review/retest queues respect engagement roles. Dashboard reads
-  live in `dashboard/selectors.py`; client counts exclude unpublished findings
-  and client memberships do not expose internal activity.
-- Neutral progress badges reserve strong colors for severity and overdue work.
-  Finding titles wrap; compact metadata gives prose and evidence more room.
-- The editor has section links, a persistent save bar and a native unsaved-change
-  warning based on actual form values (including autofill). No draft persistence
-  is introduced. Detailed CVSS metrics are expandable on the finding detail.
-- Finding filters live in a partial and external JS. Pagination encodes search
-  parameters correctly and filtered empty results offer a reset.
-- Browser fixtures include 27 findings and long titles, second-page navigation,
-  and dismissing the unsaved-change warning. Screenshots remain disposable.
-
-
-## Reading density
-
-Shared pages are bounded to 1360px, with tighter navigation and dashboard spacing.
-Finding title, actions, metadata and provenance share one header surface. Narrative
-sections use a consistent 20px rhythm; a 280px asset/workflow rail groups secondary
-controls. Rail form fields stack so retest options remain readable. Browser checks
-include 1920px desktop and the client finding view as well as smaller viewports.
-
+- Inside an engagement, its sections appear in the sidebar under the engagement name.
+  There is no second navigation bar.
+- My work defaults to assigned findings and provides paginated open, review and retest
+  queues that respect engagement roles. Dashboard reads live in `dashboard/selectors.py`;
+  client counts exclude unpublished findings.
+- Finding lists are ordered by severity, then score. On phones each row stacks.
+- The editor has section links, a persistent save bar and an unsaved-change warning.
+  Drafts are not saved automatically.
 
 ## RoE and red-team workflow
 
@@ -146,12 +145,3 @@ Path publication/versioning and per-objective execution outcomes remain future w
 Apply the new migrations before running the updated application:
 `python manage.py migrate`. Production static files also require `collectstatic`.
 Validation uses the disposable test database; project data is not migrated by tests.
-
-
-## Reading and navigation refinements
-
-Workspace navigation exposes Vault directly for internal members. Work queues use
-one consistent selected state; routine on-track labels and dashboard assignee
-markers are neutral so severity and overdue work stand out. Table headers use
-sentence case, secondary finding text uses the UI font, and finding prose is 15px
-with a bounded reading width. Preserve those distinctions when adding screens.

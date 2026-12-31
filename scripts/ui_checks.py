@@ -25,6 +25,28 @@ from vulns.models import Finding, Evidence
 from reports.models import Report
 
 
+# Visible text whose contrast with the nearest solid background is under 4.5
+# (3 for large text). Disabled controls are exempt.
+LOW_CONTRAST = r'''() => {
+    const canvas = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+    const rgba = color => { canvas.clearRect(0,0,1,1); canvas.fillStyle = color; canvas.fillRect(0,0,1,1); const d = canvas.getImageData(0,0,1,1).data; return [d[0],d[1],d[2],d[3]/255]; };
+    const over = (top, under) => [0,1,2].map(i => top[i]*top[3] + under[i]*(1-top[3])).concat(1);
+    const luminance = c => c.slice(0,3).map(v => (v/=255) <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4).reduce((s,v,i) => s + v*[.2126,.7152,.0722][i], 0);
+    const background = element => { const layers = []; for (let e = element; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); layers.push(c); if (c[3] > .99) break; } return layers.reverse().reduce((under, top) => over(top, under), [255,255,255,1]); };
+    const bad = new Set();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+        const element = walker.currentNode.parentElement;
+        if (!walker.currentNode.data.trim() || !element.checkVisibility({checkVisibilityCSS:true, checkOpacity:true}) || element.closest('svg, script, option, .sr-only, .skip-link, .disabled, :disabled')) continue;
+        const style = getComputedStyle(element), size = parseFloat(style.fontSize), back = background(element);
+        const a = luminance(over(rgba(style.color), back)), b = luminance(back);
+        const ratio = (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+        if (ratio < (size >= 24 || size >= 18.66 && style.fontWeight >= 700 ? 3 : 4.5)) bad.add(`${element.className || element.tagName}: ${ratio.toFixed(2)} "${walker.currentNode.data.trim().slice(0,30)}"`);
+    }
+    return [...bad];
+}'''
+
+
 @override_settings(MFA_REQUIRED_ROLES=[])
 class WorkspaceBrowserChecks(StaticLiveServerTestCase):
     def setUp(self):
@@ -40,6 +62,9 @@ class WorkspaceBrowserChecks(StaticLiveServerTestCase):
         for i in range(6):
             item = ChecklistItem.objects.create(category=category, title=f'Authorization check {i+1}')
             EngagementChecklist.objects.create(engagement=self.eng, checklist_item=item, status='completed' if i < 4 else 'not_started')
+        # A severity stated by a scanner, without CVSS metrics.
+        Finding.objects.create(engagement=self.eng, title='Outdated TLS library', severity='high', severity_basis='declared',
+            tool_source='nessus', found_by=self.user, assigned_to=self.user, host='app.example.test', description='Reported by the scanner.')
         titles = ['Broken object-level authorization', 'Session remains valid after password reset', 'Missing security headers', 'Verbose API error responses']
         for i, title in enumerate(titles):
             finding = Finding.objects.create(engagement=self.eng, title=title, found_by=self.user,
@@ -50,9 +75,11 @@ class WorkspaceBrowserChecks(StaticLiveServerTestCase):
                 review_state='in_review' if i == 0 else 'draft')
             Finding.objects.filter(pk=finding.pk).update(severity=['high','medium','low','info'][i], cvss_score=[8.1,6.4,3.1,0][i])
             if i == 0: self.finding = finding
-        for i in range(23):
-            self.published = Finding.objects.create(engagement=self.eng, title=f'Cross-account authorization bypass in the customer export and scheduled report endpoint {i + 1}', assigned_to=self.user, found_by=self.user, host='api.example.test', review_state='approved' if i == 22 else 'draft')
+        for i in range(22):
+            self.published = Finding.objects.create(engagement=self.eng, title=f'Cross-account authorization bypass in the customer export and scheduled report endpoint {i + 1}', assigned_to=self.user, found_by=self.user, host='api.example.test', review_state='approved' if i == 21 else 'draft')
         Evidence.objects.create(finding=self.finding, uploaded_by=self.user, caption='Sanitized response', file=SimpleUploadedFile('response.txt', b'Example evidence'))
+        # Evidence returns a submitted finding to draft, so submit it again.
+        Finding.objects.filter(pk=self.finding.pk).update(review_state='in_review')
         for action in ['Created engagement', 'Applied web testing methodology', 'Imported four findings', 'Submitted finding for review']:
             ActivityLog.objects.create(engagement=self.eng, user=self.user, action=action)
         report = Report.objects.create(engagement=self.eng, title='Report review fixture', generated_by=self.user)
@@ -72,16 +99,20 @@ class WorkspaceBrowserChecks(StaticLiveServerTestCase):
         self.empty_engagement = Engagement.objects.create(name='New assessment', engagement_type='webapp')
         EngagementMember.objects.create(engagement=self.empty_engagement, user=customer_user, role='client')
 
+    def pages(self):
+        return [('dashboard', reverse('dashboard:home')), ('engagement', reverse('engagements:detail', args=[self.eng.pk])),
+                ('finding', reverse('vulns:detail', args=[self.finding.pk])), ('finding-form', reverse('vulns:create', args=[self.eng.pk])),
+                ('findings', reverse('vulns:list', args=[self.eng.pk])), ('reports', reverse('reports:dashboard', args=[self.eng.pk])),
+                ('recon', reverse('recon:dashboard', args=[self.eng.pk])), ('testing', reverse('methodology:dashboard', args=[self.eng.pk])), ('red-team', reverse('engagements:detail', args=[self.red_team.pk])), ('attack-paths', reverse('engagements:attack_path_list', args=[self.red_team.pk])), ('attack-path', reverse('engagements:attack_path_detail', args=[self.red_team.pk, self.attack_path.pk]))]
+
     def test_workspace(self):
         output = ROOT / 'artifacts/ui'
         output.mkdir(parents=True, exist_ok=True)
-        pages = [('dashboard', reverse('dashboard:home')), ('engagement', reverse('engagements:detail', args=[self.eng.pk])),
-                 ('finding', reverse('vulns:detail', args=[self.finding.pk])), ('finding-form', reverse('vulns:create', args=[self.eng.pk])),
-                 ('findings', reverse('vulns:list', args=[self.eng.pk])), ('reports', reverse('reports:dashboard', args=[self.eng.pk])),
-                 ('recon', reverse('recon:dashboard', args=[self.eng.pk])), ('testing', reverse('methodology:dashboard', args=[self.eng.pk])), ('red-team', reverse('engagements:detail', args=[self.red_team.pk])), ('attack-paths', reverse('engagements:attack_path_list', args=[self.red_team.pk])), ('attack-path', reverse('engagements:attack_path_detail', args=[self.red_team.pk, self.attack_path.pk]))]
+        pages = self.pages()
         with sync_playwright() as p:
             options = {'headless': True}
             if os.name == 'nt': options['channel'] = 'msedge'
+            elif os.environ.get('CHROMIUM_PATH'): options['executable_path'] = os.environ['CHROMIUM_PATH']
             browser = p.chromium.launch(**options)
             context = browser.new_context()
             context.add_cookies([{'name': settings.SESSION_COOKIE_NAME, 'value': self.client.cookies[settings.SESSION_COOKIE_NAME].value, 'url': self.live_server_url}])
@@ -141,18 +172,18 @@ class WorkspaceBrowserChecks(StaticLiveServerTestCase):
                 page.screenshot(path=str(output/f'roe-{width}.png'), full_page=True)
                 page.goto(self.live_server_url + pages[1][1], wait_until='networkidle')
                 page.get_by_role('tab', name='Scope & RoE').click()
-                self.assertTrue(page.locator('#tab-scope').is_visible())
+                expect(page.locator('#tab-scope')).to_be_visible()
                 page.get_by_role('tab', name='Scope & RoE').press('ArrowRight')
-                self.assertTrue(page.locator('#tab-activity').is_visible())
+                expect(page.locator('#tab-activity')).to_be_visible()
                 page.get_by_role('tab', name='Team', exact=False).click()
                 page.get_by_role('button', name='Invite member', exact=False).click()
-                self.assertTrue(page.locator('#invitePanel').is_visible())
+                expect(page.locator('#invitePanel')).to_be_visible()
                 self.assertFalse(page.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1'), 'Team panel overflow')
                 page.goto(self.live_server_url + pages[1][1] + '#scope', wait_until='networkidle')
-                self.assertTrue(page.locator('#tab-scope').is_visible())
+                expect(page.locator('#tab-scope')).to_be_visible()
                 page.goto(self.live_server_url + pages[1][1] + '#overview', wait_until='networkidle')
                 page.get_by_role('link', name='View scope', exact=True).click()
-                self.assertTrue(page.locator('#tab-scope').is_visible())
+                expect(page.locator('#tab-scope')).to_be_visible()
                 if width < 768:
                     page.get_by_role('button', name='Toggle menu').click()
                     self.assertEqual(page.locator('#mobileToggle').get_attribute('aria-expanded'), 'true')
@@ -211,6 +242,56 @@ class WorkspaceBrowserChecks(StaticLiveServerTestCase):
             self.assertEqual(errors, [], 'Browser errors')
             browser.close()
 
+    def test_themes_and_proof_trail(self):
+        from django_otp.plugins.otp_static.models import StaticDevice
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+        # Database setup must happen before Playwright starts its event loop.
+        Finding.objects.filter(pk=self.finding.pk).update(status='remediated')
+        backup_user = User.objects.create_user('preview-backup', password='browser-check-pass', role='pentester')
+        TOTPDevice.objects.create(user=backup_user, name='app', confirmed=True)
+        StaticDevice.objects.create(user=backup_user, name='backup', confirmed=True).token_set.create(token='RESCUE01')
+        with sync_playwright() as p:
+            options = {'headless': True}
+            if os.name == 'nt': options['channel'] = 'msedge'
+            elif os.environ.get('CHROMIUM_PATH'): options['executable_path'] = os.environ['CHROMIUM_PATH']
+            browser = p.chromium.launch(**options)
+            context = browser.new_context(viewport={'width': 1440, 'height': 1000}, reduced_motion='reduce')
+            context.add_cookies([{'name': settings.SESSION_COOKIE_NAME, 'value': self.client.cookies[settings.SESSION_COOKIE_NAME].value, 'url': self.live_server_url}])
+            page = context.new_page()
+            # The theme choice survives navigation, and text keeps its contrast in both themes.
+            pages = self.pages() + [('evidence', reverse('vulns:detail', args=[self.finding.pk]) + '#evidence'), ('import', reverse('vulns:import', args=[self.eng.pk])),
+                                    ('engagements', reverse('engagements:list')), ('scope', reverse('engagements:detail', args=[self.eng.pk]) + '#scope'), ('vault', reverse('credentials:list', args=[self.eng.pk])), ('profile', reverse('accounts:profile'))]
+            page.goto(self.live_server_url + reverse('dashboard:home'))
+            faint = []
+            for theme in ('light', 'dark'):
+                page.evaluate('value => localStorage.setItem("theme", value)', theme)
+                for name, path in pages:
+                    page.goto(self.live_server_url + path, wait_until='networkidle')
+                    self.assertEqual(page.evaluate('document.documentElement.dataset.theme'), theme)
+                    faint += [f'{name}, {theme}: {text}' for text in page.evaluate(LOW_CONTRAST)]
+            self.assertEqual(faint, [], 'Text with too little contrast')
+            page.locator('[data-theme-toggle]').click()
+            self.assertEqual(page.evaluate('localStorage.getItem("theme")'), 'light')
+            # Recording a retest updates the proof trail and keeps every attempt.
+            for outcome, detail in (('still_present', 'Still present'), ('fixed', 'Fix verified')):
+                page.goto(self.live_server_url + reverse('vulns:detail', args=[self.finding.pk]), wait_until='networkidle')
+                if not page.locator('.attempt-form').evaluate('element => element.open'): page.locator('.attempt-form summary').click()
+                page.locator('#id_retest_status').select_option(outcome)
+                page.get_by_role('button', name='Record retest', exact=True).click()
+                expect(page.locator('.trail-full')).to_contain_text(detail)
+            self.assertEqual(page.locator('.attempts li').count(), 2)
+            # Backup codes hold letters and are longer than the six-digit code.
+            context.clear_cookies()
+            page.goto(self.live_server_url + reverse('accounts:login'))
+            page.get_by_label('Username or email').fill('preview-backup')
+            page.get_by_label('Password', exact=True).fill('browser-check-pass')
+            page.get_by_role('button', name='Sign in', exact=True).click()
+            page.get_by_role('button', name='Use a backup code').click()
+            page.get_by_label('Backup code', exact=True).fill('RESCUE01')
+            page.get_by_role('button', name='Verify & sign in').click()
+            expect(page.get_by_role('heading', name='My work')).to_be_visible()
+            browser.close()
+
 
 if __name__ == '__main__':
-    raise SystemExit(bool(DiscoverRunner(verbosity=1, interactive=False).run_tests(['__main__.WorkspaceBrowserChecks'])))
+    raise SystemExit(bool(DiscoverRunner(verbosity=1, interactive=False).run_tests(['__main__.WorkspaceBrowserChecks' + ('.' + os.environ['UI_CHECK'] if os.environ.get('UI_CHECK') else '')])))

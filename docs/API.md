@@ -237,3 +237,25 @@ and withdrawal are performed from the report dashboard after reviewing the file.
 Live report preview is internal-only. Material changes to a finding's narrative,
 location or CVSS fields reset its review state to draft; status-only changes do
 not. Evidence uploads use the same file restrictions as browser uploads.
+
+## Severity and CVSS
+
+Send CVSS metrics and Vulnex calculates `severity` and `cvss_score`. Send only `severity`
+and it is kept as stated: `severity_basis` is `declared` and `cvss_score` is null. Once a
+finding has metrics, a sent `severity` is ignored.
+
+## Retests
+
+`retest_status` and `retest_date` on a finding are read-only and describe the latest
+attempt. The history has its own endpoint:
+
+```bash
+curl -H "$AUTH" http://localhost:8000/api/v1/findings/$ID/retests/
+curl -X POST -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"outcome":"still_present","performed_on":"2026-12-30","notes":"Export endpoint unchanged."}' \
+  http://localhost:8000/api/v1/findings/$ID/retests/
+```
+
+`outcome` is `fixed`, `partial` or `still_present`. `fixed` marks the finding remediated;
+the others reopen a remediated finding. Attempts cannot be edited or deleted. Clients can
+list them without `notes`, but cannot create them. `performed_on` defaults to today and cannot be in the future.

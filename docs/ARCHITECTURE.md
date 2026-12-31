@@ -27,6 +27,12 @@ services; read models for the workspace live in selectors.
 
 - `engagements/services.py`: atomic engagement creation with lead membership and
   activity; signed-off engagement edit validation.
+- `vulns/services/retest.py`: the only writer of retest attempts; it also moves the
+  finding's status.
+- `Finding.proof_trail` and `engagements/selectors.py::proof_coverage`: the four proof
+  steps for one finding and for an engagement. Both are derived, never stored.
+- `Finding.severity_basis`: `cvss` when severity is calculated from metrics, `declared`
+  when a source stated it without metrics. Setting metrics switches it to `cvss`.
 - `engagements/selectors.py`: scope, testing, review and retest work queues.
 - `vulns/services/workflow.py`: finding visibility and atomic review transitions.
 - `vulns/services/imports.py` and `merge.py`: import and merge operations.

@@ -40,14 +40,13 @@ Existing private/reserved-IP restrictions on active probes remain in place.
 
 ## Outstanding gaps, ordered by impact
 
-1. **Evidence-aware review revisions (high):** narrative edits now invalidate
-   approval, but evidence additions/edits and direct QuerySet.update operations
-   are not covered by the Finding.save guard. Immutable review revisions should
-   bind approval to the complete narrative and evidence set, with historical
-   reviewer decisions rather than only the latest decision.
-2. **Retest history (medium):** finding retest fields represent only the latest
-   attempt. Add append-only attempts with actor, date, outcome, notes and evidence,
-   and share one validated operation across API and UI.
+1. **Review revisions (medium):** adding, changing, merging or deleting evidence now
+   withdraws approval, like narrative and severity edits. Direct `QuerySet.update` calls
+   still bypass the guard, and earlier approved versions are not stored. Immutable
+   revisions should keep each approved narrative and evidence set with its decision.
+2. **Retest history (resolved):** `RetestAttempt` rows are append-only and written by
+   `vulns/services/retest.py` for both the browser and the API. The fields on `Finding`
+   mirror the latest attempt.
 3. **Report revision provenance (medium):** publication is now gated, but reports
    need source revision IDs, version lineage and content hashes to explain what
    changed between published artifacts. Generation remains synchronous.

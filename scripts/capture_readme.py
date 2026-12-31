@@ -14,7 +14,8 @@ from playwright.sync_api import sync_playwright, expect
 from accounts.models import AuditLog
 from credentials.models import Credential
 from recon.models import DiscoveredHost, ReconScan
-from vulns.models import FindingComment
+from vulns.models import Finding, FindingComment
+from vulns.services.retest import record_retest
 
 
 class ReadmeScreenshots(WorkspaceBrowserChecks):
@@ -40,6 +41,12 @@ class ReadmeScreenshots(WorkspaceBrowserChecks):
         FindingComment.objects.create(finding=self.finding, author=self.user,
             body='Retest after the authorization middleware is deployed. Check both direct access and the export endpoint.', internal_only=True)
         self.finding.evidence.update(request_response='GET /api/records/42 HTTP/1.1\nHost: api.example.test\n\nHTTP/1.1 200 OK\n{"record": "synthetic sample"}')
+        # Findings at different points of the proof trail.
+        Finding.objects.filter(pk=self.finding.pk).update(review_state='approved', status='remediated')
+        record_retest(actor=self.user, finding=self.finding, outcome='still_present', notes='The export endpoint still returns records from other accounts.')
+        fixed = self.eng.findings.get(title='Missing security headers')
+        Finding.objects.filter(pk=fixed.pk).update(review_state='approved', status='remediated')
+        record_retest(actor=self.user, finding=fixed, outcome='fixed')
         self.eng.reports.update(title='Staging assessment - technical report')
         for action, target in [(AuditLog.Action.LOGIN_SUCCESS, 'Alex'), (AuditLog.Action.REPORT_DOWNLOADED, 'Staging assessment'), (AuditLog.Action.EVIDENCE_DOWNLOAD, 'Sanitized response')]:
             AuditLog.record(actor=self.user, action=action, target=target)
@@ -57,13 +64,15 @@ class ReadmeScreenshots(WorkspaceBrowserChecks):
             ('11-kill-chain', reverse('engagements:attack_path_detail', args=[self.red_team.pk, self.attack_path.pk]), None),
             ('12-reports', reverse('reports:dashboard', args=[self.eng.pk]), None),
             ('13-audit-log', reverse('accounts:audit_log'), None),
+            ('14-findings-dark', reverse('vulns:list', args=[self.eng.pk]), None),
         ]
         output = ROOT / 'docs/screenshots'
         with sync_playwright() as playwright:
             options = {'headless':True}
             if os.name == 'nt': options['channel'] = 'msedge'
+            elif os.environ.get('CHROMIUM_PATH'): options['executable_path'] = os.environ['CHROMIUM_PATH']
             browser = playwright.chromium.launch(**options)
-            context = browser.new_context(viewport={'width':1440, 'height':1000}, device_scale_factor=1, reduced_motion='reduce')
+            context = browser.new_context(viewport={'width':1440, 'height':1000}, device_scale_factor=2, reduced_motion='reduce')
             context.add_cookies([{'name':settings.SESSION_COOKIE_NAME, 'value':self.client.cookies[settings.SESSION_COOKIE_NAME].value, 'url':self.live_server_url}])
             page = context.new_page()
             errors = []
@@ -75,6 +84,7 @@ class ReadmeScreenshots(WorkspaceBrowserChecks):
                 if tab:
                     page.locator(f'[data-tab="{tab}"]').click()
                     expect(page.locator(f'#tab-{tab}')).to_be_visible()
+                page.evaluate('theme => { document.documentElement.dataset.theme = theme }', 'dark' if name.endswith('dark') else 'light')
                 page.evaluate('document.fonts.ready')
                 page.evaluate('window.scrollTo(0, 0)')
                 self.assertFalse(page.evaluate('document.documentElement.scrollWidth > innerWidth + 1'), name)
