@@ -1,13 +1,16 @@
 import base64
 import csv
+from datetime import timedelta
 from vulnex.exports import csv_cell
 import io
 
 from django.core import signing
 from django.utils.crypto import constant_time_compare
 from django.db import transaction
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from .mfa import verify_code
+from django.views.decorators.http import require_POST
+from .mfa import mfa_required, verify_code
 
 import qrcode
 from django.conf import settings
@@ -97,7 +100,7 @@ def profile(request):
         'form': form,
         'password_form': password_form,
         'mfa_enabled': user_has_device(request.user, confirmed=True),
-        'mfa_required': request.user.role in getattr(settings, 'MFA_REQUIRED_ROLES', []),
+        'mfa_required': mfa_required(request.user),
     })
 
 
@@ -219,8 +222,7 @@ def mfa_verify(request):
 @never_cache
 @login_required
 def mfa_disable(request):
-    required = getattr(settings, 'MFA_REQUIRED_ROLES', [])
-    if request.user.role in required:
+    if mfa_required(request.user):
         messages.error(
             request,
             'Your role requires MFA. Ask an admin to reset it if you need to re-enroll.',
@@ -321,7 +323,29 @@ def user_edit(request, pk):
         form = AdminUserForm(instance=target_user)
     return render(request, 'accounts/user_form.html', {
         'form': form, 'title': f'Edit {target_user.username}', 'target_user': target_user,
+        'has_mfa': user_has_device(target_user, confirmed=True),
     })
+
+
+@login_required
+@role_required('admin')
+@require_POST
+@transaction.atomic
+def user_reset_mfa(request, pk):
+    """Remove a user's second factor, for a lost phone. They enroll again."""
+    target_user = get_object_or_404(User, pk=pk)
+    if target_user == request.user:
+        # A stolen admin session must not be able to drop its own second factor.
+        messages.error(request, 'Ask another admin to reset your MFA.')
+        return redirect('accounts:user_edit', pk=pk)
+    TOTPDevice.objects.filter(user=target_user).delete()
+    StaticDevice.objects.filter(user=target_user).delete()
+    AuditLog.record(
+        actor=request.user, action=AuditLog.Action.MFA_RESET,
+        target=target_user.username, request=request,
+    )
+    messages.success(request, f'MFA reset for "{target_user.username}". They set it up again at next sign-in.')
+    return redirect('accounts:user_edit', pk=pk)
 
 
 @login_required
@@ -351,7 +375,7 @@ _AUDIT_TONE = {
     'user_delete': 'danger', 'engagement_delete': 'danger',
     'credential_delete': 'danger', 'credential_reveal': 'warn',
     'client_deleted': 'danger', 'comment_delete': 'danger',
-    'mfa_disabled': 'warn',
+    'mfa_disabled': 'warn', 'mfa_reset': 'warn', 'finding_delete': 'danger',
     'mfa_enabled': 'success', 'login_success': 'success',
     'user_create': 'success', 'invitation_accepted': 'success',
     'api_key_issued': 'success', 'client_created': 'success',
@@ -395,12 +419,16 @@ def audit_log(request):
     })
 
 
+API_KEY_EXPIRY = [('30', '30 days'), ('90', '90 days'), ('365', '1 year'), ('never', 'Never')]
+
+
 @never_cache
 @login_required
 def api_key_list(request):
     keys = APIKey.objects.filter(user=request.user)
     return render(request, 'accounts/api_key_list.html', {
         'keys': keys,
+        'expiry_choices': API_KEY_EXPIRY,
         'new_raw_key': request.session.pop('new_api_key', None),
     })
 
@@ -414,12 +442,21 @@ def api_key_create(request):
     if not name:
         messages.error(request, 'API key name is required.')
         return redirect('accounts:api_key_list')
-    key, raw = APIKey.issue(user=request.user, name=name[:100])
+    days = request.POST.get('expires', '90')
+    if days not in dict(API_KEY_EXPIRY):
+        messages.error(request, 'Choose when the key expires.')
+        return redirect('accounts:api_key_list')
+    key, raw = APIKey.issue(
+        user=request.user, name=name[:100],
+        expires_at=timezone.now() + timedelta(days=int(days)) if days != 'never' else None,
+        read_only=request.POST.get('access') == 'read',
+    )
     AuditLog.record(
         actor=request.user,
         action=AuditLog.Action.API_KEY_ISSUED,
         target=str(key.pk),
-        details={'name': key.name, 'prefix': key.key_prefix},
+        details={'name': key.name, 'prefix': key.key_prefix, 'read_only': key.read_only,
+                 'expires_at': key.expires_at.isoformat() if key.expires_at else None},
         request=request,
     )
     # Stash the raw key in the session so it can be shown exactly once on the

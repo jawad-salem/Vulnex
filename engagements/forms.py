@@ -193,16 +193,19 @@ class EngagementNoteForm(forms.ModelForm):
 class AttackPathForm(forms.ModelForm):
     class Meta:
         model = AttackPath
-        fields = ['name', 'description']
+        fields = ['name', 'description', 'shared_with_client']
         widgets = {
             'name': forms.TextInput(attrs={'placeholder': 'e.g. External → Domain Admin'}),
             'description': forms.Textarea(attrs={'rows': 2}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, can_share=False, **kwargs):
         super().__init__(*args, **kwargs)
+        if not can_share:
+            del self.fields['shared_with_client']
         for field in self.fields.values():
-            field.widget.attrs.setdefault('class', 'form-input')
+            if not isinstance(field.widget, forms.CheckboxInput):
+                field.widget.attrs.setdefault('class', 'form-input')
 
 
 class AttackPathNodeForm(forms.ModelForm):

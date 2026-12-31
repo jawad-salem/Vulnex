@@ -42,6 +42,7 @@
                     </a>
                     {% endif %}
 
+                    {% if ev.sha256 %}<p class="ev-hash">SHA-256 <code>{{ ev.sha256 }}</code></p>{% endif %}
                     <div class="ev-step-foot">
                         {% if ev.reviewed %}<span class="ev-reviewed"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Reviewed by {{ ev.reviewed_by|default:"—" }}{% if ev.reviewed_at %} on {{ ev.reviewed_at|date:"M j" }}{% endif %}</span>{% else %}<span></span>{% endif %}
                         <div class="ev-step-foot-actions">

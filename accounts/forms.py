@@ -28,7 +28,9 @@ class CustomAuthenticationForm(AuthenticationForm):
 class UserProfileForm(forms.ModelForm):
     class Meta:
         model = User
-        fields = ('first_name', 'last_name', 'email', 'bio')
+        # Email is absent on purpose. Invitations are matched to accounts by
+        # email, so a person who could set their own could claim someone else's.
+        fields = ('first_name', 'last_name', 'bio')
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -62,8 +64,21 @@ class AdminUserForm(forms.ModelForm):
             self.fields['password2'].required = True
             self.fields['password1'].help_text = ''
 
+    def clean_email(self):
+        email = self.cleaned_data['email'].strip()
+        if email and User.objects.filter(email__iexact=email).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError('Another account already uses this email.')
+        return email
+
     def clean(self):
         cleaned_data = super().clean()
+        # The instance still holds the stored values at this point.
+        was_admin = self.instance.pk and self.instance.role == User.Role.ADMIN and self.instance.is_active
+        stays_admin = cleaned_data.get('role') == User.Role.ADMIN and cleaned_data.get('is_active')
+        if was_admin and not stays_admin and not User.objects.filter(
+            role=User.Role.ADMIN, is_active=True,
+        ).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError('This is the only active admin. Make another admin first.')
         p1 = cleaned_data.get('password1')
         p2 = cleaned_data.get('password2')
         if p1 or p2:

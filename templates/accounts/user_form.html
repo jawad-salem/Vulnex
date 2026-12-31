@@ -83,4 +83,14 @@
         </div>
     </form>
 </div>
+{% if has_mfa and target_user != user %}
+<div class="card mt-4" style="max-width:600px">
+    <h2 class="card-title mb-2">Reset MFA</h2>
+    <p class="text-secondary text-sm mb-3">For a lost phone. Removes the authenticator and backup codes, so {{ target_user.username }} enrolls again at next sign-in. Confirm who is asking first.</p>
+    <form method="post" action="{% url 'accounts:user_reset_mfa' target_user.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger" data-confirm="Reset MFA for {{ target_user.username }}?">Reset MFA</button>
+    </form>
+</div>
+{% endif %}
 {% endblock %}

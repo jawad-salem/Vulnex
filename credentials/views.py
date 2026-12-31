@@ -2,6 +2,7 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.paginator import Paginator
+from django.utils.http import urlencode
 from django.db.models import Q
 from django.http import JsonResponse, HttpResponseBadRequest
 from django.views.decorators.cache import never_cache
@@ -30,7 +31,7 @@ def credential_list(request, engagement_pk):
     if status_filter:
         credentials = credentials.filter(status=status_filter)
     if host_filter:
-        credentials = credentials.filter(host_id=host_filter)
+        credentials = credentials.filter(host_id=host_filter) if host_filter.isdigit() else credentials.none()
     if search:
         credentials = credentials.filter(
             Q(username__icontains=search)
@@ -42,12 +43,10 @@ def credential_list(request, engagement_pk):
     paginator = Paginator(credentials, 25)
     page = paginator.get_page(request.GET.get('page'))
 
-    qs_parts = []
-    for key, value in (('type', type_filter), ('status', status_filter),
-                       ('host', host_filter), ('q', search)):
-        if value:
-            qs_parts.append(f'{key}={value}')
-    query_string = '&'.join(qs_parts) + ('&' if qs_parts else '')
+    active_filters = {'type': type_filter, 'status': status_filter, 'host': host_filter, 'q': search}
+    query_string = urlencode({key: value for key, value in active_filters.items() if value})
+    if query_string:
+        query_string += '&'
 
     hosts = DiscoveredHost.objects.filter(engagement=engagement).order_by('hostname')
 
@@ -119,6 +118,12 @@ def credential_edit(request, engagement_pk, pk):
             ActivityLog.objects.create(
                 engagement=engagement, user=request.user,
                 action=f'Updated credential for {credential.username or "(no user)"}',
+            )
+            AuditLog.record(
+                actor=request.user, action=AuditLog.Action.CREDENTIAL_UPDATE,
+                target=str(credential.pk),
+                details={'engagement': engagement.name, 'fields': sorted(form.changed_data)},
+                request=request,
             )
             messages.success(request, 'Credential updated.')
             return redirect('credentials:list', engagement_pk=engagement.pk)

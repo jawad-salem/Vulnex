@@ -2,19 +2,13 @@ from datetime import timedelta
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.conf import settings
-from django.core.files.storage import FileSystemStorage
 from django.urls import reverse
 from django.utils import timezone
 from engagements.models import ActivityLog, Engagement
 from recon.models import DiscoveredHost
+from vulnex.storage import delete_file_with_row, protected_storage
+import hashlib
 import uuid
-
-
-def protected_storage():
-    """Storage for evidence files. Lives outside MEDIA_ROOT so it can never be
-    served by the static/media handler — only via vulns.views.evidence_download
-    after an engagement-membership check."""
-    return FileSystemStorage(location=settings.PROTECTED_MEDIA_ROOT)
 
 
 class Finding(models.Model):
@@ -499,9 +493,20 @@ class FindingTemplate(models.Model):
         return self.name
 
 
+def file_sha256(handle):
+    digest = hashlib.sha256()
+    handle.seek(0)
+    for chunk in iter(lambda: handle.read(65536), b''):
+        digest.update(chunk)
+    handle.seek(0)
+    return digest.hexdigest()
+
+
 class Evidence(models.Model):
     finding = models.ForeignKey(Finding, on_delete=models.CASCADE, related_name='evidence')
     file = models.FileField(upload_to='evidence/%Y/%m/', storage=protected_storage)
+    # Taken when the file arrives, so a later change to the stored file shows.
+    sha256 = models.CharField('SHA-256', max_length=64, blank=True, editable=False)
     caption = models.CharField(max_length=300, blank=True)
     # The request / response / payload that produced this screenshot, tying the
     # evidence to the reproduction step it proves.
@@ -527,6 +532,10 @@ class Evidence(models.Model):
     @transaction.atomic
     def save(self, *args, **kwargs):
         adding = self._state.adding
+        if self.file and not self.file._committed:
+            self.sha256 = file_sha256(self.file)
+            if kwargs.get('update_fields') is not None:
+                kwargs['update_fields'] = {*kwargs['update_fields'], 'sha256'}
         before = None if adding else type(self).objects.filter(pk=self.pk).values(*self.CONTENT_FIELDS).first()
         super().save(*args, **kwargs)
         after = type(self).objects.filter(pk=self.pk).values(*self.CONTENT_FIELDS).first()
@@ -544,8 +553,23 @@ class Evidence(models.Model):
         return self.caption or self.file.name
 
     @property
+    def integrity(self):
+        """'intact', 'changed', 'missing', or 'unknown' for files from before hashing."""
+        try:
+            with self.file.open('rb') as handle:
+                current = file_sha256(handle)
+        except (OSError, ValueError):
+            return 'missing'
+        if not self.sha256:
+            return 'unknown'
+        return 'intact' if current == self.sha256 else 'changed'
+
+    @property
     def is_image(self):
         return self.file.name.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp'))
+
+
+models.signals.post_delete.connect(delete_file_with_row, sender=Evidence)
 
 
 class RetestAttempt(models.Model):

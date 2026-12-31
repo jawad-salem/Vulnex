@@ -3,7 +3,7 @@ from django.db import models
 from django.conf import settings
 from engagements.models import Engagement
 import uuid
-from vulnex.storage import protected_storage
+from vulnex.storage import delete_file_with_row, protected_storage
 
 
 HEX_COLOR_VALIDATOR = RegexValidator(
@@ -93,3 +93,5 @@ class Report(models.Model):
     def __str__(self):
         return self.title
 
+
+models.signals.post_delete.connect(delete_file_with_row, sender=Report)

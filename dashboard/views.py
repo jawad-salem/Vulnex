@@ -5,6 +5,7 @@ from django.db.models import Q
 from credentials.models import Credential
 from engagements.models import Engagement
 from vulns.models import Finding
+from vulns.services.workflow import visible_findings
 from recon.models import DiscoveredHost
 from .selectors import workspace_context
 
@@ -106,35 +107,33 @@ def global_search(request):
         return render(request, 'dashboard/search.html', results)
 
     is_admin = request.user.role == 'admin'
-    is_client = request.user.is_client
 
     if is_admin:
-        eng_qs = Engagement.objects.all()
+        eng_qs = team_qs = Engagement.objects.all()
     else:
-        eng_ids = request.user.memberships.values_list('engagement_id', flat=True)
-        eng_qs = Engagement.objects.filter(pk__in=eng_ids)
+        # The role on each engagement decides, not the global role: a pentester
+        # can be a client member somewhere, and an invited lead is a global client.
+        memberships = request.user.memberships.all()
+        eng_qs = Engagement.objects.filter(pk__in=memberships.values('engagement_id'))
+        team_qs = Engagement.objects.filter(
+            pk__in=memberships.exclude(role='client').values('engagement_id'))
 
     results['engagements'] = list(_rank_engagements(eng_qs, query)[:15])
 
-    finding_qs = Finding.objects.filter(engagement__in=eng_qs)
-    if is_client:
-        finding_qs = finding_qs.filter(review_state=Finding.ReviewState.APPROVED)
+    finding_qs = visible_findings(request.user)
     results['findings'] = list(
         _rank_findings(finding_qs, query).select_related('engagement')[:25]
     )
 
     # Clients cannot access recon or credentials at all.
-    if not is_client:
-        results['hosts'] = list(
-            _rank_hosts(
-                DiscoveredHost.objects.filter(engagement__in=eng_qs), query,
-            ).select_related('engagement')[:15]
-        )
-        results['credentials'] = list(
-            _rank_credentials(
-                Credential.objects.filter(engagement__in=eng_qs), query,
-            ).select_related('engagement', 'host')[:15]
-        )
+    results['hosts'] = list(
+        _rank_hosts(DiscoveredHost.objects.filter(engagement__in=team_qs), query)
+        .select_related('engagement')[:15]
+    )
+    results['credentials'] = list(
+        _rank_credentials(Credential.objects.filter(engagement__in=team_qs), query)
+        .select_related('engagement', 'host')[:15]
+    )
 
     results['total'] = (
         len(results['engagements']) + len(results['findings'])

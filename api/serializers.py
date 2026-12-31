@@ -3,7 +3,6 @@ from engagements.services import create_engagement, ensure_scope_editable
 from django.db import transaction
 from django.utils import timezone
 from vulns.services.workflow import visible_findings
-from django.conf import settings
 from django_otp import user_has_device
 from rest_framework import serializers
 from rest_framework_simplejwt.exceptions import AuthenticationFailed
@@ -21,11 +20,11 @@ class MFAAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
     otp_code = serializers.CharField(required=False, write_only=True, max_length=32)
 
     def validate(self, attrs):
-        from accounts.mfa import verify_code
+        from accounts.mfa import mfa_required, verify_code
         from rest_framework_simplejwt.serializers import TokenObtainSerializer
         TokenObtainSerializer.validate(self, attrs)
         enrolled = user_has_device(self.user, confirmed=True)
-        if self.user.role in settings.MFA_REQUIRED_ROLES and not enrolled:
+        if not enrolled and mfa_required(self.user):
             raise AuthenticationFailed('MFA setup is required before issuing API tokens.', code='mfa_required')
         device = verify_code(self.user, attrs.get('otp_code', '')) if enrolled else None
         if enrolled and device is None:

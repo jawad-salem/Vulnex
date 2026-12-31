@@ -244,6 +244,11 @@ AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = timedelta(minutes=30)
 AXES_LOCKOUT_PARAMETERS = [['username', 'ip_address']]
 AXES_RESET_ON_SUCCESS = True
+AXES_CLIENT_IP_CALLABLE = 'accounts.net.client_ip'
+# How many reverse proxies are in front of the app. 0 means X-Forwarded-For is
+# never believed. Set it to 1 behind a single nginx or load balancer, so limits
+# count each visitor instead of the proxy.
+TRUSTED_PROXY_COUNT = int(os.environ.get('TRUSTED_PROXY_COUNT', 0))
 AXES_LOCKOUT_TEMPLATE = 'axes/locked_out.html'
 # Disable axes during the test runner — Django's `client.login()` calls
 # `authenticate()` without a request, which the axes backend rejects. The

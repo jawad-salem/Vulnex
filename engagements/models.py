@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.db import models
 from django.conf import settings
 from django.urls import reverse
@@ -266,7 +268,11 @@ class Invitation(models.Model):
 
     @property
     def is_expired(self):
-        return (timezone.now() - self.created_at).days > 7
+        return timezone.now() - self.created_at > timedelta(days=7)
+
+    @property
+    def url(self):
+        return f'{settings.SITE_URL}/engagements/join/{self.token}/'
 
 
 class AttackPath(models.Model):
@@ -280,6 +286,10 @@ class AttackPath(models.Model):
     )
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
+    shared_with_client = models.BooleanField(
+        'Visible to the client', default=False,
+        help_text='Off while the path is in progress. Finding titles stay hidden until each finding is approved.',
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
         null=True, blank=True, related_name='created_attack_paths',
@@ -371,6 +381,13 @@ class ActivityLog(models.Model):
     action = models.CharField(max_length=200)
     details = models.JSONField(default=dict, blank=True)
     timestamp = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        # Titles can be longer than this column. SQLite ignores the limit, but
+        # PostgreSQL refuses the row and would fail the action being logged.
+        if len(self.action) > 200:
+            self.action = self.action[:199] + '…'
+        super().save(*args, **kwargs)
 
     class Meta:
         ordering = ['-timestamp']

@@ -452,6 +452,7 @@ class Command(BaseCommand):
 
     def _seed_attack_path(self, red_team, users):
         path = AttackPath.objects.create(
+            shared_with_client=True,
             engagement=red_team,
             name='Workstation → Domain Admin',
             description=(

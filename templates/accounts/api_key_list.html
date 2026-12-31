@@ -31,6 +31,8 @@
                             <th>Prefix</th>
                             <th>Created</th>
                             <th>Last used</th>
+                            <th>Access</th>
+                            <th>Expires</th>
                             <th>Status</th>
                             <th></th>
                         </tr>
@@ -42,6 +44,8 @@
                         <td class="text-mono text-sm">{{ k.key_prefix }}</td>
                         <td class="text-sm">{{ k.created_at|date:"M d, Y" }}</td>
                         <td class="text-sm">{{ k.last_used_at|date:"M d, Y H:i"|default:"—" }}</td>
+                        <td class="text-sm">{% if k.read_only %}Read only{% else %}Read and write{% endif %}</td>
+                        <td class="text-sm">{{ k.expires_at|date:"M d, Y"|default:"Never" }}</td>
                         <td>
                             {% if k.revoked_at %}
                             <span class="badge badge-cancelled">Revoked</span>
@@ -78,9 +82,22 @@
             <form method="post" action="{% url 'accounts:api_key_create' %}">
                 {% csrf_token %}
                 <div class="form-group">
-                    <label>Name</label>
-                    <input type="text" name="name" class="form-control" placeholder="e.g. CI pipeline" maxlength="100" required>
+ <label for="key-name">Name</label>
+                    <input type="text" id="key-name" name="name" class="form-input" placeholder="e.g. CI pipeline" maxlength="100" required>
                     <p class="muted" style="font-size:12px; margin-top:6px">A human label so you can identify this key later.</p>
+                </div>
+                <div class="form-group">
+                    <label for="key-access">Access</label>
+                    <select id="key-access" name="access" class="form-input">
+                        <option value="read">Read only</option>
+                        <option value="write">Read and write</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="key-expires">Expires after</label>
+                    <select id="key-expires" name="expires" class="form-input">
+                        {% for value, label in expiry_choices %}<option value="{{ value }}"{% if value == '90' %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select>
                 </div>
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">Create key</button>

@@ -4,13 +4,14 @@ Clients authenticate by sending ``Authorization: ApiKey vlnx_<prefix>_<secret>``
 The raw key is never stored — only the SHA-256 hash and a non-secret prefix
 used to pick the right row. See ``accounts.models.APIKey`` for key issuance.
 """
-from django.conf import settings
 from django_otp import user_has_device
 from django_otp.models import Device
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from django.utils import timezone
 from rest_framework import authentication, exceptions
+from rest_framework.permissions import SAFE_METHODS
 
+from accounts.mfa import mfa_required
 from accounts.models import APIKey
 
 
@@ -46,6 +47,10 @@ class APIKeyAuthentication(authentication.BaseAuthentication):
             raise exceptions.AuthenticationFailed('Invalid API key.')
         if not key.user.is_active:
             raise exceptions.AuthenticationFailed('User is disabled.')
+        if mfa_required(key.user) and not user_has_device(key.user, confirmed=True):
+            raise exceptions.AuthenticationFailed('MFA setup is required.')
+        if key.read_only and request.method not in SAFE_METHODS:
+            raise exceptions.PermissionDenied('This API key is read-only.')
         key.last_used_at = timezone.now()
         key.save(update_fields=['last_used_at'])
         return (key.user, key)
@@ -60,7 +65,7 @@ class SecureJWTAuthentication(JWTAuthentication):
         if validated_token.get('auth_version') != 2:
             raise exceptions.AuthenticationFailed('Please sign in again.')
         enrolled = user_has_device(user, confirmed=True)
-        if user.role in settings.MFA_REQUIRED_ROLES and not enrolled:
+        if not enrolled and mfa_required(user):
             raise exceptions.AuthenticationFailed('MFA setup is required.')
         device_id = validated_token.get('otp_device')
         if enrolled or device_id:

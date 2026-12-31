@@ -1,4 +1,5 @@
 from django.core.exceptions import PermissionDenied, ValidationError
+from .services.audit import record_finding_deletion
 from .services.workflow import transition_review, visible_findings
 import csv
 from vulnex.exports import csv_cell
@@ -147,7 +148,7 @@ def finding_detail(request, pk):
         messages.error(request, 'This finding is not yet available.')
         return redirect('vulns:list', engagement_pk=finding.engagement.pk)
 
-    if request.method == 'POST' and 'upload_evidence' in request.POST and not is_client:
+    if request.method == 'POST' and 'upload_evidence' in request.POST and can_edit:
         evidence_form = EvidenceForm(request.POST, request.FILES)
         if evidence_form.is_valid():
             ev = evidence_form.save(commit=False)
@@ -195,7 +196,6 @@ def finding_detail(request, pk):
     if request.method == 'POST' and 'delete_evidence' in request.POST and can_edit:
         ev = finding.evidence.filter(pk=request.POST.get('evidence_id')).first()
         if ev:
-            ev.file.delete(save=False)  # remove the file from protected storage too
             ev.delete(actor=request.user)
             ActivityLog.objects.create(
                 engagement=finding.engagement, user=request.user,
@@ -262,7 +262,8 @@ def finding_detail(request, pk):
     for edge in finding.attack_path_edges.select_related('path').all():
         if edge.path_id not in _seen:
             _seen.add(edge.path_id)
-            attack_paths.append(edge.path)
+            if not is_client or edge.path.shared_with_client:
+                attack_paths.append(edge.path)
 
     # Synthesised activity timeline (oldest → newest) from existing timestamps.
     timeline = [{
@@ -540,12 +541,8 @@ def finding_delete(request, pk):
     engagement = finding.engagement
     if request.method == 'POST':
         title = finding.title
+        record_finding_deletion(request.user, finding)
         finding.delete()
-        ActivityLog.objects.create(
-            engagement=engagement,
-            user=request.user,
-            action=f'Deleted finding: {title}'
-        )
         messages.success(request, f'Finding "{title}" deleted.')
         return redirect('vulns:list', engagement_pk=engagement.pk)
     return render(request, 'vulns/confirm_delete.html', {
@@ -862,6 +859,8 @@ def markdown_preview(request):
 @login_required
 def api_template_detail(request, pk):
     """Return finding template data as JSON for form auto-fill."""
+    if request.user.role != 'admin' and not request.user.memberships.filter(role__in=('lead', 'pentester')).exists():
+        return HttpResponse('{}', content_type='application/json', status=403)
     tpl = get_object_or_404(FindingTemplate, pk=pk)
     data = {
         'title': tpl.title,
@@ -885,8 +884,8 @@ def api_template_detail(request, pk):
 def api_host_detail(request, pk):
     """Return discovered host data as JSON for form auto-fill."""
     host = get_object_or_404(DiscoveredHost, pk=pk)
-    # Verify user has access to the engagement
-    if not host.engagement.user_can_access(request.user):
+    # This fills in the finding form, and clients have no access to recon data.
+    if not host.engagement.user_can_edit(request.user):
         return HttpResponse('{}', content_type='application/json', status=403)
     ports = []
     for p in host.ports:

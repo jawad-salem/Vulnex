@@ -1,15 +1,17 @@
 """MFA enforcement middleware.
 
-Users whose role is listed in settings.MFA_REQUIRED_ROLES must have a
+Users covered by accounts.mfa.mfa_required must have a
 confirmed TOTP device before accessing any app view. Without one, every
 request is redirected to the MFA setup page — the only reachable endpoints
 are the setup flow itself, logout, login, and static assets.
 
-Clients (and any other non-required role) are untouched.
+People who are only clients are untouched.
 """
 from django.conf import settings
 from django.shortcuts import redirect
 from django_otp import user_has_device
+
+from .mfa import mfa_required
 
 
 ALLOWED_PATH_PREFIXES = (
@@ -34,12 +36,11 @@ class MFARequiredMiddleware:
 
     def __call__(self, request):
         user = getattr(request, 'user', None)
-        required = getattr(settings, 'MFA_REQUIRED_ROLES', [])
         if user is not None and user.is_authenticated:
             path = request.path
             if not any(path.startswith(p) for p in ALLOWED_PATH_PREFIXES):
                 enrolled = user_has_device(user, confirmed=True)
-                if getattr(user, 'role', None) in required and not enrolled:
+                if not enrolled and mfa_required(user):
                     return redirect('accounts:mfa_setup')
                 if enrolled and not user.is_verified():
                     from django.contrib.auth import logout

@@ -3,6 +3,7 @@ list results for non-admins are filtered to engagements the caller belongs to.
 """
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied, ValidationError as DjangoValidationError
 from rest_framework.exceptions import ValidationError
+from vulns.services.audit import record_finding_deletion
 from vulns.services.retest import record_retest
 from vulns.services.workflow import visible_findings, transition_review
 from drf_spectacular.utils import extend_schema
@@ -118,6 +119,10 @@ class FindingViewSet(viewsets.ModelViewSet):
             raise PermissionDenied('You do not have edit permissions on this engagement.')
         serializer.save(found_by=self.request.user)
 
+    def perform_destroy(self, instance):
+        record_finding_deletion(self.request.user, instance, via='api')
+        instance.delete()
+
     @extend_schema(request=RetestAttemptSerializer, responses=RetestAttemptSerializer(many=True))
     @action(detail=True, methods=['get', 'post'], permission_classes=[IsEngagementMember])
     def retests(self, request, pk=None):
@@ -201,6 +206,16 @@ class CredentialViewSet(viewsets.ModelViewSet):
             details={'engagement': engagement.name, 'via': 'api'},
         )
 
+    def perform_update(self, serializer):
+        cred = serializer.save()
+        AuditLog.record(
+            actor=self.request.user,
+            action=AuditLog.Action.CREDENTIAL_UPDATE,
+            target=str(cred.pk),
+            details={'engagement': cred.engagement.name, 'via': 'api',
+                     'fields': sorted(serializer.validated_data)},
+        )
+
     def perform_destroy(self, instance):
         AuditLog.record(
             actor=self.request.user,
@@ -214,6 +229,8 @@ class CredentialViewSet(viewsets.ModelViewSet):
         obj = self.get_object()
         data = self.get_serializer(obj).data
         if request.query_params.get('reveal', '').lower() in ('1', 'true', 'yes'):
+            if getattr(request.auth, 'read_only', False):
+                raise PermissionDenied('A read-only API key cannot reveal credentials.')
             data['secret'] = obj.secret
             AuditLog.record(
                 actor=request.user,

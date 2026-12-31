@@ -64,6 +64,7 @@ class RedTeamWorkflowTests(TestCase):
     def test_client_path_does_not_expose_unpublished_finding(self):
         finding = Finding.objects.create(engagement=self.eng, title='Private draft', review_state='draft')
         AttackPathEdge.objects.create(path=self.path, from_node=self.entry, to_node=self.goal, technique='Validated access', finding=finding)
+        AttackPath.objects.filter(pk=self.path.pk).update(shared_with_client=True)
         self.client.force_login(self.customer)
         response = self.client.get(reverse('engagements:attack_path_detail', args=[self.eng.pk, self.path.pk]))
         self.assertNotContains(response, 'Private draft')
@@ -73,7 +74,7 @@ class RedTeamWorkflowTests(TestCase):
 
     def test_path_can_be_renamed_by_lead_but_not_client(self):
         url = reverse('engagements:attack_path_detail', args=[self.eng.pk, self.path.pk])
-        self.assertEqual(self.client.post(url, {'name':'Revised objective', 'description':'Observed route'}).status_code, 302)
+        self.assertEqual(self.client.post(url, {'name':'Revised objective', 'description':'Observed route', 'shared_with_client':'on'}).status_code, 302)
         self.path.refresh_from_db()
         self.assertEqual(self.path.name, 'Revised objective')
         self.client.force_login(self.customer)

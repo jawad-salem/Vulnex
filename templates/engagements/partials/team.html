@@ -59,7 +59,8 @@
                     <div class="card-section-title">Pending invitations</div>
                     {% for inv in pending_invitations %}
                     <div class="member-row">
-                        <div><div class="text-sm">{{ inv.email }}</div><div class="text-xs text-muted">{{ inv.get_role_display }}, {{ inv.created_at|timesince }} ago</div></div>
+                        <div><div class="text-sm">{{ inv.email }}</div><div class="text-xs text-muted">{{ inv.get_role_display }}, {{ inv.created_at|timesince }} ago</div>
+                            {% if user.role == 'admin' %}<label class="invite-link"><span class="sr-only">Invitation link for {{ inv.email }}</span><input class="form-input text-mono" readonly value="{{ inv.url }}"></label>{% endif %}</div>
                         <form method="post" action="{% url 'engagements:cancel_invitation' engagement.pk inv.pk %}" style="margin:0">{% csrf_token %}<button type="submit" class="btn btn-sm">Cancel</button></form>
                     </div>
                     {% endfor %}

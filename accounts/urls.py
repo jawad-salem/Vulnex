@@ -15,6 +15,7 @@ urlpatterns = [
     path('users/', views.user_list, name='user_list'),
     path('users/create/', views.user_create, name='user_create'),
     path('users/<int:pk>/edit/', views.user_edit, name='user_edit'),
+    path('users/<int:pk>/reset-mfa/', views.user_reset_mfa, name='user_reset_mfa'),
     path('users/<int:pk>/delete/', views.user_delete, name='user_delete'),
     path('audit/', views.audit_log, name='audit_log'),
     # API keys (per-user, self-managed)

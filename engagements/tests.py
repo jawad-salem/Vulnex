@@ -388,7 +388,7 @@ class AttackPathTests(TestCase):
 
     def test_client_can_view_but_not_edit(self):
         path = AttackPath.objects.create(
-            engagement=self.red_team, name='P1', created_by=self.lead,
+            engagement=self.red_team, name='P1', created_by=self.lead, shared_with_client=True,
         )
         self._login('cli')
         resp = self.client.get(

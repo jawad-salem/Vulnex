@@ -1,9 +1,13 @@
+import logging
+from uuid import UUID
+
 from .selectors import assignable_clients
 from .services import create_engagement, ensure_scope_editable
 from .selectors import engagement_work_queue, proof_coverage, attack_path_context
 from django.core.exceptions import ValidationError
 from django.views.decorators.http import require_POST
 from django.shortcuts import render, get_object_or_404, redirect
+from django.utils.http import urlencode
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -26,7 +30,10 @@ from .forms import (
 from reports.generator import calculate_engagement_risk_score, _risk_label
 from accounts.decorators import role_required, engagement_access, engagement_edit_required
 from accounts.models import AuditLog
+from accounts.net import client_ip
 
+
+logger = logging.getLogger(__name__)
 
 @login_required
 def engagement_list(request):
@@ -60,7 +67,10 @@ def engagement_list(request):
     elif bucket == 'closed':
         engagements = engagements.filter(status__in=closed_statuses)
     if client_filter:
-        engagements = engagements.filter(client_id=client_filter)
+        try:
+            engagements = engagements.filter(client_id=UUID(client_filter))
+        except ValueError:
+            engagements = engagements.none()
     if type_filter:
         engagements = engagements.filter(engagement_type=type_filter)
     if search:
@@ -71,16 +81,10 @@ def engagement_list(request):
     paginator = Paginator(engagements, 15)
     page = paginator.get_page(request.GET.get('page'))
 
-    qs_parts = []
-    if bucket and bucket != 'all':
-        qs_parts.append(f'bucket={bucket}')
-    if client_filter:
-        qs_parts.append(f'client={client_filter}')
-    if type_filter:
-        qs_parts.append(f'type={type_filter}')
-    if search:
-        qs_parts.append(f'q={search}')
-    query_string = '&'.join(qs_parts) + ('&' if qs_parts else '')
+    active_filters = {'bucket': bucket if bucket != 'all' else '', 'client': client_filter, 'type': type_filter, 'q': search}
+    query_string = urlencode({key: value for key, value in active_filters.items() if value})
+    if query_string:
+        query_string += '&'
 
     context = {
         'engagements': page,
@@ -275,6 +279,22 @@ def toggle_roe_signoff(request, pk):
 
 # ── Team management ──
 
+def _pending_invitation(engagement, email):
+    """A live invitation for this address. An outdated one is closed instead."""
+    for invitation in engagement.invitations.filter(email__iexact=email, status='pending'):
+        if not invitation.is_expired:
+            return invitation
+        invitation.status = Invitation.Status.EXPIRED
+        invitation.save(update_fields=['status'])
+    return None
+
+
+def _claim_invitation(invitation):
+    """Use up an invitation. Call inside the transaction that adds the member."""
+    if not Invitation.objects.filter(pk=invitation.pk, status='pending').update(status='accepted'):
+        raise Http404('This invitation was already used.')
+
+
 @login_required
 def invite_member(request, pk):
     engagement = get_object_or_404(Engagement, pk=pk)
@@ -296,13 +316,20 @@ def invite_member(request, pk):
 
         # Check if already a member
         from accounts.models import User
-        existing_user = User.objects.filter(email=email).first()
+        matches = list(User.objects.filter(email__iexact=email)[:2])
+        if len(matches) > 1:
+            messages.error(request, f'More than one account uses {email}. Ask an admin to correct the emails first.')
+            return redirect('engagements:detail', pk=pk)
+        existing_user = matches[0] if matches else None
+        if existing_user and not existing_user.is_active:
+            messages.error(request, f'The account for {email} is deactivated. Ask an admin to reactivate it.')
+            return redirect('engagements:detail', pk=pk)
         if existing_user and engagement.members.filter(user=existing_user).exists():
             messages.warning(request, f'{email} is already a member.')
             return redirect('engagements:detail', pk=pk)
 
         # Check for duplicate pending invitation
-        if engagement.invitations.filter(email=email, status='pending').exists():
+        if _pending_invitation(engagement, email):
             messages.warning(request, f'An invitation to {email} is already pending.')
             return redirect('engagements:detail', pk=pk)
 
@@ -338,10 +365,11 @@ def invite_member(request, pk):
                 },
                 request=request,
             )
-            messages.success(request, f'{email} added as {invitation.get_role_display()}.')
+            # Name the account, so a wrong match is noticed.
+            messages.success(request, f'Added {existing_user.username} ({email}) as {invitation.get_role_display()}.')
         else:
             # Send invitation email
-            invite_url = f'{settings.SITE_URL}/engagements/join/{invitation.token}/'
+            delivered = True
             try:
                 send_mail(
                     subject=f'You\'ve been invited to "{engagement.name}" on Vulnex',
@@ -350,7 +378,7 @@ def invite_member(request, pk):
                         f'{request.user.get_full_name() or request.user.username} has invited you '
                         f'to join the engagement "{engagement.name}" as {invitation.get_role_display()}.\n\n'
                         f'Click the link below to accept:\n'
-                        f'{invite_url}\n\n'
+                        f'{invitation.url}\n\n'
                         f'This invitation expires in 7 days.\n\n'
                         f'— Vulnex'
                     ),
@@ -359,7 +387,8 @@ def invite_member(request, pk):
                     fail_silently=False,
                 )
             except Exception:
-                pass  # Don't block the flow if email fails
+                logger.exception('Invitation email to engagement %s failed', engagement.pk)
+                delivered = False
 
             ActivityLog.objects.create(
                 engagement=engagement, user=request.user,
@@ -372,7 +401,12 @@ def invite_member(request, pk):
                 details={'engagement': engagement.name, 'role': role},
                 request=request,
             )
-            messages.success(request, f'Invitation sent to {email}.')
+            if delivered:
+                messages.success(request, f'Invitation sent to {email}.')
+            else:
+                # The link itself is only shown to admins. Whoever opens it gets an
+                # account under this email, so it must reach the mailbox owner.
+                messages.warning(request, f'The invitation for {email} is saved, but the email could not be sent. An admin can copy the link from the team list.')
 
     return redirect('engagements:detail', pk=pk)
 
@@ -429,7 +463,7 @@ def accept_invitation(request, token):
     4. Anonymous user, no account -> show registration form
     """
     # IP-based rate limit to blunt token-enumeration attempts.
-    ip = request.META.get('HTTP_X_FORWARDED_FOR', request.META.get('REMOTE_ADDR', '')).split(',')[0].strip()
+    ip = client_ip(request)
     if ip:
         key = f'invite_attempts:{ip}'
         attempts = cache.get(key, 0)
@@ -449,7 +483,7 @@ def accept_invitation(request, token):
 
     # ── Case 1 & 2: User is logged in ──
     if request.user.is_authenticated:
-        if request.user.email != invitation.email:
+        if request.user.email.strip().lower() != invitation.email.strip().lower():
             messages.error(request, f'This invitation was sent to {invitation.email}. Please log in with that account.')
             return redirect('dashboard:home')
 
@@ -457,13 +491,12 @@ def accept_invitation(request, token):
         # global role on request.user is intentionally left alone — only an
         # admin can change that via accounts.views.user_edit.
         with transaction.atomic():
+            _claim_invitation(invitation)
             EngagementMember.objects.get_or_create(
                 engagement=invitation.engagement,
                 user=request.user,
                 defaults={'role': invitation.role},
             )
-            invitation.status = 'accepted'
-            invitation.save()
 
         ActivityLog.objects.create(
             engagement=invitation.engagement, user=request.user,
@@ -484,7 +517,7 @@ def accept_invitation(request, token):
 
     # ── Case 3: Anonymous, but account already exists ──
     from accounts.models import User
-    existing_user = User.objects.filter(email=invitation.email).first()
+    existing_user = User.objects.filter(email__iexact=invitation.email).first()
     if existing_user:
         messages.info(request, f'Please log in as "{existing_user.username}" to accept this invitation.')
         from django.urls import reverse
@@ -499,6 +532,7 @@ def accept_invitation(request, token):
         if form.is_valid():
             # Atomic: create user + membership + accept invitation together
             with transaction.atomic():
+                _claim_invitation(invitation)
                 # New accounts created via invite always start with the
                 # lowest-privilege global role. An admin must promote them via
                 # accounts.views.user_edit if platform-wide access is needed.
@@ -516,8 +550,6 @@ def accept_invitation(request, token):
                     user=user,
                     role=invitation.role,
                 )
-                invitation.status = 'accepted'
-                invitation.save()
 
             ActivityLog.objects.create(
                 engagement=invitation.engagement, user=user,
@@ -790,7 +822,7 @@ def attack_path_list(request, pk):
     else:
         form = AttackPathForm()
 
-    paths = engagement.attack_paths.all().annotate(
+    paths = _paths_visible_to(engagement, request.eng_role).annotate(
         node_count=Count('nodes', distinct=True),
         edge_count=Count('edges', distinct=True),
     )
@@ -802,8 +834,13 @@ def attack_path_list(request, pk):
     })
 
 
-def _get_path(engagement, path_pk):
-    return get_object_or_404(AttackPath, pk=path_pk, engagement=engagement)
+def _paths_visible_to(engagement, role):
+    paths = engagement.attack_paths.all()
+    return paths.filter(shared_with_client=True) if role == 'client' else paths
+
+
+def _get_path(engagement, path_pk, role=None):
+    return get_object_or_404(_paths_visible_to(engagement, role), pk=path_pk)
 
 
 @login_required
@@ -814,11 +851,12 @@ def attack_path_detail(request, pk, path_pk):
     if not _require_red_team(engagement):
         messages.error(request, 'Attack paths are available only on Red Team engagements.')
         return redirect('engagements:detail', pk=engagement.pk)
-    path = _get_path(engagement, path_pk)
+    path = _get_path(engagement, path_pk, request.eng_role)
 
     can_edit = request.eng_role in ('admin', 'lead', 'pentester')
 
-    path_form = AttackPathForm(request.POST if request.method == 'POST' else None, instance=path)
+    path_form = AttackPathForm(request.POST if request.method == 'POST' else None, instance=path,
+                               can_share=request.eng_role in ('admin', 'lead'))
     if request.method == 'POST':
         if not can_edit:
             return HttpResponse('Editing is not permitted.', status=403)
@@ -849,7 +887,7 @@ def attack_path_data(request, pk, path_pk):
     engagement = request.engagement
     if not _require_red_team(engagement):
         return JsonResponse({'error': 'not_red_team'}, status=403)
-    path = _get_path(engagement, path_pk)
+    path = _get_path(engagement, path_pk, request.eng_role)
 
     nodes = [
         {

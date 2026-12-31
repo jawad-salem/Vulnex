@@ -78,9 +78,11 @@ class AuditLog(models.Model):
         LOGOUT = 'logout', 'Logout'
         MFA_ENABLED = 'mfa_enabled', 'MFA enabled'
         MFA_DISABLED = 'mfa_disabled', 'MFA disabled'
+        MFA_RESET = 'mfa_reset', 'MFA reset by admin'
         MFA_CHALLENGE_FAILED = 'mfa_challenge_failed', 'MFA challenge failed'
         PASSWORD_CHANGE = 'password_change', 'Password changed'
         CREDENTIAL_CREATE = 'credential_create', 'Credential created'
+        CREDENTIAL_UPDATE = 'credential_update', 'Credential updated'
         CREDENTIAL_DELETE = 'credential_delete', 'Credential deleted'
         CREDENTIAL_REVEAL = 'credential_reveal', 'Credential revealed'
         EVIDENCE_DOWNLOAD = 'evidence_download', 'Evidence downloaded'
@@ -92,6 +94,7 @@ class AuditLog(models.Model):
         COMMENT_EDIT = 'comment_edit', 'Comment edited'
         COMMENT_DELETE = 'comment_delete', 'Comment deleted'
         FINDING_MERGE = 'finding_merge', 'Finding merged'
+        FINDING_DELETE = 'finding_delete', 'Finding deleted'
         CLIENT_CREATED = 'client_created', 'Client created'
         CLIENT_UPDATED = 'client_updated', 'Client updated'
         CLIENT_DELETED = 'client_deleted', 'Client deleted'
@@ -158,6 +161,9 @@ class APIKey(models.Model):
     name = models.CharField(max_length=100, help_text='Human label, e.g. "CI pipeline"')
     key_prefix = models.CharField(max_length=16, unique=True, db_index=True)
     hashed_key = models.CharField(max_length=128)
+    read_only = models.BooleanField(
+        default=False, help_text='Can read, but not change anything or reveal a credential.',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     last_used_at = models.DateTimeField(null=True, blank=True)
     expires_at = models.DateTimeField(null=True, blank=True)
@@ -182,7 +188,7 @@ class APIKey(models.Model):
         return hashlib.sha256(raw_key.encode('utf-8')).hexdigest()
 
     @classmethod
-    def issue(cls, user, name: str, expires_at=None):
+    def issue(cls, user, name: str, expires_at=None, read_only=False):
         """Create a new API key and return ``(instance, raw_key)``.
         The raw key is shown to the user once and never stored in plaintext."""
         prefix = secrets.token_urlsafe(6)[:8]
@@ -194,6 +200,7 @@ class APIKey(models.Model):
             key_prefix=prefix,
             hashed_key=cls._hash(raw),
             expires_at=expires_at,
+            read_only=read_only,
         )
         return obj, raw
 

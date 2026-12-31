@@ -100,6 +100,7 @@
 .ev-step-file svg { color: var(--text-muted); }
 .ev-step-file-name { flex: 1; min-width: 0; font-size: 13px; word-break: break-all; }
 .ev-step-file .ext { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--accent-light); padding: 2px 7px; border: 1px solid var(--border); border-radius: var(--radius); }
+.ev-hash { margin-top: 10px; font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .ev-step-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
 .ev-step-foot-actions { display: flex; gap: 8px; align-items: center; margin-left: auto; }
 .ev-drop { display: flex; align-items: center; gap: 14px; padding: 16px; border: 1.5px dashed var(--border); border-radius: var(--radius-lg); background: var(--bg-primary); transition: border-color .16s, background .16s; cursor: pointer; }
