@@ -3,6 +3,7 @@ list results for non-admins are filtered to engagements the caller belongs to.
 """
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied, ValidationError as DjangoValidationError
 from rest_framework.exceptions import ValidationError
+from vulns.services.retest import record_retest
 from vulns.services.workflow import visible_findings, transition_review
 from drf_spectacular.utils import extend_schema
 from django.http import FileResponse
@@ -33,6 +34,7 @@ from .serializers import (
     EvidenceSerializer,
     FindingSerializer,
     ReportSerializer,
+    RetestAttemptSerializer,
     ReviewActionSerializer,
 )
 
@@ -115,6 +117,26 @@ class FindingViewSet(viewsets.ModelViewSet):
         if not engagement.user_can_edit(self.request.user):
             raise PermissionDenied('You do not have edit permissions on this engagement.')
         serializer.save(found_by=self.request.user)
+
+    @extend_schema(request=RetestAttemptSerializer, responses=RetestAttemptSerializer(many=True))
+    @action(detail=True, methods=['get', 'post'], permission_classes=[IsEngagementMember])
+    def retests(self, request, pk=None):
+        """Retest history, oldest first. POST adds an attempt; none can be edited."""
+        finding = self.get_object()
+        if request.method == 'GET':
+            attempts = RetestAttemptSerializer(finding.retests.all(), many=True).data
+            if finding.engagement.user_is_client(request.user):
+                # Notes are written for the team; the browser hides them too.
+                for attempt in attempts:
+                    attempt.pop('notes')
+            return Response(attempts)
+        payload = RetestAttemptSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        try:
+            attempt = record_retest(actor=request.user, finding=finding, **payload.validated_data)
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc))
+        return Response(RetestAttemptSerializer(attempt).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['get', 'post'], url_path='evidence')
     def evidence(self, request, pk=None):

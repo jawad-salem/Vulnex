@@ -384,7 +384,7 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
                 str(i),
                 Paragraph(_esc(f.title[:80]), styles['BodyText2']),
                 f.get_severity_display(),
-                f'{f.cvss_score:.1f}' if f.cvss_score else 'N/A',
+                f'{f.cvss_score:.1f}' if f.cvss_score is not None else 'N/A',
                 f.get_status_display(),
             ])
 
@@ -446,8 +446,8 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
 
                     info_data = [
                         ['Severity', f.get_severity_display()],
-                        ['CVSS Score', f'{f.cvss_score:.1f}' if f.cvss_score else 'N/A'],
-                        ['CVSS Vector', f.cvss_vector_string],
+                        ['CVSS Score', f'{f.cvss_score:.1f}' if f.cvss_score is not None else 'Not scored'],
+                        ['CVSS Vector', f.cvss_vector_string or f'Not scored (rating from {_esc(f.tool_source) or "source"})'],
                         ['Status', f.get_status_display()],
                     ]
                     if f.host:
@@ -640,7 +640,11 @@ def calculate_engagement_risk_score(findings):
     avg_weighted = weighted_sum / len(active)
 
     # Peak CVSS
-    peak_cvss = max((f.cvss_score or 0) for f in active)
+    # Findings without a score count at the weight of their stated severity.
+    peak_cvss = max(
+        f.cvss_score if f.cvss_score is not None else severity_weights.get(f.severity, 0)
+        for f in active
+    )
 
     # Volume factor: more active findings = higher risk, with diminishing returns
     volume_factor = min(1.0 + math.log10(max(len(active), 1)) * 0.3, 1.8)

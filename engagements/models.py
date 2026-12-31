@@ -378,3 +378,8 @@ class ActivityLog(models.Model):
     def __str__(self):
         return f"{self.user} — {self.action}"
 
+    def save(self, *args, **kwargs):
+        # Actions often quote a finding title, which can be longer than this column.
+        self.action = self.action[:self._meta.get_field('action').max_length]
+        super().save(*args, **kwargs)
+

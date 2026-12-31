@@ -38,6 +38,9 @@ def merge_findings(source: Finding, target: Finding, actor) -> dict:
         # Reparent evidence and comments. Bulk update keeps queries to one each.
         source.evidence.update(finding=target)
         source.comments.update(finding=target)
+        source.retests.update(finding=target)
+        if moved_evidence:
+            target.withdraw_review(actor=actor, reason='evidence merged in')
         target.save()
         source_id = source.pk
         source_title = source.title

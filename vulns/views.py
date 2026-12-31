@@ -10,7 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.http import HttpResponse, FileResponse, HttpResponseForbidden
-from django.db.models import Q
+from django.db.models import Case, Count, F, Q, When
 from django.utils import timezone
 from engagements.models import ActivityLog
 from .models import Finding, Evidence, FindingTemplate, FindingComment
@@ -28,6 +28,7 @@ from .services.imports import (
     parse_csv_findings,
 )
 from .services.merge import merge_findings
+from .services.retest import record_retest
 from accounts.decorators import engagement_access, engagement_edit_required
 from accounts.models import AuditLog
 from recon.models import DiscoveredHost
@@ -54,11 +55,16 @@ def finding_list(request, engagement_pk):
     if review_filter and not is_client:
         findings = findings.filter(review_state=review_filter)
 
+    evidence_filter = request.GET.get('evidence')
+    if evidence_filter == 'missing':
+        findings = findings.filter(evidence__isnull=True)
     if severity_filter:
         findings = findings.filter(severity=severity_filter)
     if status_filter:
         findings = findings.filter(status=status_filter)
-    if retest_filter in Finding.RetestStatus.values:
+    if retest_filter == 'ready':
+        findings = findings.filter(Finding.READY_TO_RETEST)
+    elif retest_filter in Finding.RetestStatus.values:
         findings = findings.filter(retest_status=retest_filter)
     if assigned_filter == 'me':
         findings = findings.filter(assigned_to=request.user)
@@ -83,7 +89,10 @@ def finding_list(request, engagement_pk):
     if search:
         findings = findings.filter(Q(title__icontains=search) | Q(description__icontains=search))
 
-    paginator = Paginator(findings.select_related('assigned_to', 'engagement'), 20)
+    paginator = Paginator(findings.select_related('assigned_to', 'engagement').annotate(
+        evidence_total=Count('evidence', distinct=True),
+        severity_rank=Case(*[When(severity=name, then=rank) for rank, name in enumerate(Finding.Severity.values)]),
+    ).order_by('severity_rank', F('cvss_score').desc(nulls_last=True), '-created_at'), 20)
     page = paginator.get_page(request.GET.get('page'))
 
     params = request.GET.copy()
@@ -104,12 +113,13 @@ def finding_list(request, engagement_pk):
         'has_filters': any(params.values()),
         'severity_choices': Finding.Severity.choices,
         'status_choices': Finding.Status.choices,
-        'retest_choices': Finding.RetestStatus.choices,
+        'retest_choices': [('ready', 'Ready to retest'), *Finding.RetestStatus.choices],
         'retest_filter': retest_filter,
         'review_choices': Finding.ReviewState.choices,
         'sla_filter': sla_filter,
         'assigned_filter': assigned_filter,
         'review_filter': review_filter,
+        'evidence_filter': evidence_filter,
         'assignable_members': assignable_members,
         'can_edit': request.eng_role in ('admin', 'lead', 'pentester'),
         'is_client': is_client,
@@ -124,7 +134,7 @@ def finding_detail(request, pk):
         messages.error(request, 'You are not a member of this engagement.')
         return redirect('engagements:list')
     evidence_form = EvidenceForm()
-    retest_form = RetestForm(instance=finding)
+    retest_form = RetestForm()
     is_client = finding.engagement.user_is_client(request.user)
     can_edit = finding.engagement.user_can_edit(request.user)
     can_review = finding.engagement.user_can_review(request.user)
@@ -145,30 +155,19 @@ def finding_detail(request, pk):
             ev.uploaded_by = request.user
             ev.save()
             messages.success(request, 'Evidence uploaded.')
+            if ev.review_withdrawn:
+                messages.warning(request, 'This finding is a draft again, because the review did not cover the new evidence. Submit it for review when ready.')
             return redirect('vulns:detail', pk=pk)
 
     if request.method == 'POST' and 'record_retest' in request.POST and can_edit:
-        retest_form = RetestForm(request.POST, instance=finding)
+        retest_form = RetestForm(request.POST)
         if retest_form.is_valid():
-            f = retest_form.save(commit=False)
-            f.retested_by = request.user
-            if f.retest_status == Finding.RetestStatus.FIXED:
-                f.status = Finding.Status.REMEDIATED
-            elif f.retest_status in (
-                Finding.RetestStatus.STILL_PRESENT,
-                Finding.RetestStatus.PARTIALLY_FIXED,
-            ):
-                # Retest shows the issue isn't fully fixed — re-open it if a
-                # previous "fixed" retest had marked it remediated.
-                if f.status == Finding.Status.REMEDIATED:
-                    f.status = Finding.Status.CONFIRMED
-            f.save()
-            ActivityLog.objects.create(
-                engagement=finding.engagement, user=request.user,
-                action=f'Retested finding: {finding.title} → {f.get_retest_status_display()}',
-            )
+            data = retest_form.cleaned_data
+            record_retest(actor=request.user, finding=finding, outcome=data['retest_status'],
+                          performed_on=data['retest_date'], notes=data['retest_notes'])
             messages.success(request, 'Retest recorded.')
             return redirect('vulns:detail', pk=pk)
+        messages.error(request, 'Retest not saved. Check the outcome and date.')
 
     if request.method == 'POST' and 'update_poc' in request.POST and can_edit:
         finding.proof_of_concept = request.POST.get('proof_of_concept', '')
@@ -197,12 +196,14 @@ def finding_detail(request, pk):
         ev = finding.evidence.filter(pk=request.POST.get('evidence_id')).first()
         if ev:
             ev.file.delete(save=False)  # remove the file from protected storage too
-            ev.delete()
+            ev.delete(actor=request.user)
             ActivityLog.objects.create(
                 engagement=finding.engagement, user=request.user,
                 action=f'Deleted evidence from finding: {finding.title}',
             )
             messages.success(request, 'Evidence deleted.')
+            if ev.review_withdrawn:
+                messages.warning(request, 'This finding is a draft again, because its reviewed evidence changed.')
         from django.urls import reverse
         return redirect(reverse('vulns:detail', kwargs={'pk': pk}) + '#evidence')
 
@@ -288,11 +289,12 @@ def finding_detail(request, pk):
             'title': f'Review · {finding.get_review_state_display()}',
             'who': finding.reviewed_by, 'meta': '',
         })
-    if finding.retest_date:
+    retests = list(finding.retests.select_related('performed_by'))
+    for attempt in retests:
         timeline.append({
-            'ts': timezone.make_aware(datetime.combine(finding.retest_date, time.min)),
-            'kind': 'retest', 'title': f'Retest · {finding.get_retest_status_display()}',
-            'who': finding.retested_by, 'meta': '',
+            'ts': attempt.created_at, 'kind': 'retest',
+            'title': f'Retest: {attempt.get_outcome_display()}',
+            'who': attempt.performed_by, 'meta': '',
         })
     timeline.sort(key=lambda e: e['ts'])
 
@@ -302,6 +304,7 @@ def finding_detail(request, pk):
         'evidence': evidence,
         'evidence_form': evidence_form,
         'retest_form': retest_form,
+        'retests': retests,
         'comment_form': comment_form,
         'comments': comments,
         'timeline': timeline,

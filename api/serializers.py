@@ -1,6 +1,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from engagements.services import create_engagement, ensure_scope_editable
 from django.db import transaction
+from django.utils import timezone
 from vulns.services.workflow import visible_findings
 from django.conf import settings
 from django_otp import user_has_device
@@ -12,7 +13,7 @@ from credentials.models import Credential
 from engagements.models import Engagement
 from recon.models import DiscoveredHost
 from reports.models import Report
-from vulns.models import Evidence, Finding
+from vulns.models import Evidence, Finding, RetestAttempt
 
 
 class MFAAwareTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -141,13 +142,45 @@ class FindingSerializer(ImmutableEngagementSerializer):
             'description', 'affected_hosts', 'proof_of_concept',
             'remediation', 'references', 'cwe_id',
             'tool_source', 'due_date', 'retest_status', 'retest_date',
-            'review_state',
+            'review_state', 'severity_basis',
             'created_at', 'updated_at',
         ]
         read_only_fields = [
-            'id', 'cvss_score', 'cvss_vector_string', 'review_state',
+            'id', 'cvss_score', 'cvss_vector_string', 'review_state', 'severity_basis',
+            'retest_status', 'retest_date',
             'created_at', 'updated_at',
         ]
+
+
+    def _save_rating(self, instance, validated_data):
+        # A severity sent without CVSS metrics is the caller's own rating.
+        for name, value in validated_data.items():
+            setattr(instance, name, value)
+        if 'severity' in validated_data and not instance.has_cvss_metrics:
+            if instance.severity_basis != Finding.SeverityBasis.DECLARED:
+                instance.cvss_score = None
+            instance.severity_basis = Finding.SeverityBasis.DECLARED
+        instance.save()
+        return instance
+
+    def create(self, validated_data):
+        return self._save_rating(Finding(), validated_data)
+
+    def update(self, instance, validated_data):
+        return self._save_rating(instance, validated_data)
+
+
+class RetestAttemptSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RetestAttempt
+        fields = ['id', 'outcome', 'performed_on', 'notes', 'performed_by', 'created_at']
+        read_only_fields = ['id', 'performed_by', 'created_at']
+        extra_kwargs = {'performed_on': {'required': False}}
+
+    def validate_performed_on(self, value):
+        if value > timezone.localdate():
+            raise serializers.ValidationError('The retest date cannot be in the future.')
+        return value
 
 
 class EvidenceSerializer(serializers.ModelSerializer):

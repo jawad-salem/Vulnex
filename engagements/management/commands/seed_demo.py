@@ -211,6 +211,7 @@ class Command(BaseCommand):
 
     def _seed_findings_and_evidence(self, external, red_team, users):
         from vulns.models import Evidence, Finding
+        from vulns.services.retest import record_retest
 
         seeds = [
             # External — 6 findings, all severities + 1 extra
@@ -271,7 +272,7 @@ class Command(BaseCommand):
                 engagement=external,
                 title='Missing rate limiting on login endpoint',
                 severity=Finding.Severity.MEDIUM,
-                status=Finding.Status.OPEN,
+                status=Finding.Status.REMEDIATED,
                 review_state=Finding.ReviewState.DRAFT,
                 host='app.acme.example', port=443,
                 url='https://app.acme.example/login',
@@ -395,6 +396,7 @@ class Command(BaseCommand):
                 f.calculate_cvss_score()
             f.save()
             if attach_evidence:
+                state = f.review_state
                 ev = Evidence(
                     finding=f,
                     caption='Request/response capture (placeholder)',
@@ -405,6 +407,14 @@ class Command(BaseCommand):
                     ContentFile(PLACEHOLDER_PNG),
                     save=True,
                 )
+                # Evidence returns a finding to draft. The demo reviewer has seen it.
+                Finding.objects.filter(pk=f.pk).update(review_state=state)
+                f.review_state = state
+            if f.status == Finding.Status.REMEDIATED:
+                record_retest(actor=users['pentester'], finding=f, outcome='still_present', notes='First fix was incomplete.')
+                f.status = Finding.Status.REMEDIATED
+                f.save()
+                record_retest(actor=users['pentester'], finding=f, outcome='fixed', notes='The original request no longer works.')
 
     # ── recon ────────────────────────────────────────────────────────────
 

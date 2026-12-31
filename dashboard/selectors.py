@@ -1,7 +1,7 @@
 """Bounded, permission-scoped dashboard queues and summary data."""
 from datetime import timedelta
 from django.core.paginator import Paginator
-from django.db.models import Case, Count, IntegerField, Q, Value, When
+from django.db.models import Case, Count, F, IntegerField, Q, Value, When
 from django.utils import timezone
 from engagements.models import Engagement, ActivityLog
 from vulns.models import Finding
@@ -17,7 +17,7 @@ def workspace_context(user, params):
     opened = findings.exclude(status__in=Finding.SLA_CLOSED_STATUSES)
     mine = opened.filter(assigned_to=user)
     review = findings.filter(review_state='in_review')
-    retest = findings.filter(status='remediated', retest_status='not_retested')
+    retest = findings.filter(Finding.READY_TO_RETEST)
     if not user.is_admin:
         review = review.filter(engagement_id__in=user.memberships.filter(role__in=['lead', 'reviewer']).values('engagement_id'))
         retest = retest.filter(engagement_id__in=user.memberships.filter(role__in=['lead', 'pentester']).values('engagement_id'))
@@ -31,7 +31,11 @@ def workspace_context(user, params):
     queue_links = [{'key': key, 'label': labels[key], 'count': qs.count()} for key, qs in queues.items()]
     ordered = queues[selected].select_related('engagement', 'assigned_to').annotate(
         overdue_rank=Case(When(due_date__lt=today, then=Value(0)), default=Value(1), output_field=IntegerField()),
-    ).order_by('overdue_rank', '-cvss_score', '-created_at', '-pk')
+        severity_rank=Case(
+            *[When(severity=name, then=Value(rank)) for rank, name in enumerate(Finding.Severity.values)],
+            output_field=IntegerField()),
+        evidence_total=Count('evidence', distinct=True),
+    ).order_by('overdue_rank', 'severity_rank', F('cvss_score').desc(nulls_last=True), '-created_at', '-pk')
     page = Paginator(ordered, 15).get_page(params.get('page'))
     hour = timezone.localtime().hour
     # Counts must use the same visibility rules as finding links, including client memberships.

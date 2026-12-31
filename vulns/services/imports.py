@@ -32,16 +32,16 @@ PARSERS = {
 IMPORT_PREVIEW_LIMIT = 1000
 
 # Columns the CSV importer accepts. Subset of the export columns — derived/audit
-# columns (cvss_vector_string, created_at, due_date, sla_status) are dropped
+# columns (created_at, due_date, sla_status) are dropped
 # even if present so we don't tempt operators into setting them by hand.
 CSV_IMPORT_COLUMNS = {
     'title', 'severity', 'cvss_score', 'status', 'host', 'port', 'url',
     'endpoint', 'http_method', 'parameter', 'description',
     'proof_of_concept', 'remediation', 'cwe_id', 'tool_source',
-    'affected_hosts', 'references',
+    'affected_hosts', 'references', 'cvss_vector_string',
 }
 CSV_IMPORT_REQUIRED = {'title', 'severity'}
-CSV_IMPORT_DROPPED = {'cvss_vector_string', 'created_at', 'due_date', 'sla_status'}
+CSV_IMPORT_DROPPED = {'created_at', 'due_date', 'sla_status'}
 
 
 def classify_import(engagement, findings_data):
@@ -83,8 +83,9 @@ def commit_import(engagement, user, tool, new_items):
         Finding.objects.create(
             engagement=engagement,
             found_by=user,
-            tool_source=tool.capitalize(),
-            **clean,
+            # Without CVSS metrics, keep the rating the source gave.
+            severity_basis=Finding.SeverityBasis.DECLARED,
+            **{'tool_source': tool.capitalize(), **clean},
         )
         created += 1
     return created
@@ -175,11 +176,21 @@ def parse_csv_findings(content):
         if cvss_str:
             try:
                 row['cvss_score'] = float(cvss_str)
+                if not 0 <= row['cvss_score'] <= 10:
+                    raise ValueError
             except ValueError:
-                row_errors.append({'row': idx, 'error': f'cvss_score "{cvss_str}" is not a number'})
+                row_errors.append({'row': idx, 'error': f'cvss_score "{cvss_str}" is not a number from 0 to 10'})
                 continue
         else:
             row.pop('cvss_score', None)
+
+        vector = row.pop('cvss_vector_string', '')
+        if vector:
+            try:
+                row.update(Finding.parse_cvss_vector(vector))
+            except ValueError as exc:
+                row_errors.append({'row': idx, 'error': f'cvss_vector_string: {exc}'})
+                continue
 
         rows.append(row)
 

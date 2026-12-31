@@ -1,10 +1,11 @@
 from datetime import timedelta
+from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.conf import settings
 from django.core.files.storage import FileSystemStorage
 from django.urls import reverse
 from django.utils import timezone
-from engagements.models import Engagement
+from engagements.models import ActivityLog, Engagement
 from recon.models import DiscoveredHost
 import uuid
 
@@ -72,11 +73,21 @@ class Finding(models.Model):
         APPROVED = 'approved', 'Approved'
         CHANGES_REQUESTED = 'changes_requested', 'Changes requested'
 
+    class SeverityBasis(models.TextChoices):
+        CVSS = 'cvss', 'Calculated from CVSS metrics'
+        DECLARED = 'declared', 'Rated by the source'
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     engagement = models.ForeignKey(Engagement, on_delete=models.CASCADE, related_name='findings')
     title = models.CharField(max_length=300)
     severity = models.CharField(max_length=20, choices=Severity.choices)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
+
+    # A scanner or CSV often gives a rating without CVSS metrics. That rating is
+    # kept as stated until someone scores the finding; see save().
+    severity_basis = models.CharField(
+        max_length=10, choices=SeverityBasis.choices, default=SeverityBasis.CVSS, editable=False,
+    )
 
     # CVSS v3.1 vectors
     cvss_score = models.FloatField(null=True, blank=True)
@@ -261,7 +272,17 @@ class Finding(models.Model):
         return out
 
     @property
+    def has_cvss_metrics(self):
+        """True once at least one impact metric is set. All-None means unscored."""
+        return any(value != 'N' for value in (
+            self.confidentiality_impact, self.integrity_impact, self.availability_impact,
+        ))
+
+    @property
     def cvss_vector_string(self):
+        """The vector behind the score, or '' when the source gave no metrics."""
+        if self.severity_basis == self.SeverityBasis.DECLARED and not self.has_cvss_metrics:
+            return ''
         return (
             f"CVSS:3.1/AV:{self.attack_vector}/AC:{self.attack_complexity}"
             f"/PR:{self.privileges_required}/UI:{self.user_interaction}"
@@ -342,8 +363,63 @@ class Finding(models.Model):
         instance._loaded_severity = instance.severity
         return instance
 
+    # A reported fix that no retest has confirmed yet, including one reported
+    # again after a failed retest.
+    READY_TO_RETEST = models.Q(status='remediated') & ~models.Q(retest_status='fixed')
+
+    @property
+    def ready_to_retest(self):
+        return self.status == 'remediated' and self.retest_status != 'fixed'
+
+    @property
+    def proof_trail(self):
+        """How far this finding is proven: evidence, review, fix, verified retest.
+
+        Each step has a state: done, active, failed, todo or skipped. List views
+        annotate ``evidence_total`` to avoid one query per row.
+        """
+        count = getattr(self, 'evidence_total', None)
+        if count is None:
+            count = self.evidence.count()
+        review = {
+            'draft': ('todo', 'Not submitted'), 'in_review': ('active', 'In review'),
+            'approved': ('done', 'Approved'), 'changes_requested': ('failed', 'Changes requested'),
+        }[self.review_state]
+        if self.status in ('false_positive', 'accepted'):
+            fix = retest = ('skipped', self.get_status_display())
+        else:
+            fix = ('done', 'Reported fixed') if self.status == 'remediated' else ('todo', 'Not fixed')
+            retest = {
+                'not_retested': ('todo', 'Not retested'), 'fixed': ('done', 'Fix verified'),
+                'partial': ('failed', 'Partly fixed'), 'still_present': ('failed', 'Still present'),
+            }[self.retest_status]
+            if self.ready_to_retest:
+                retest = ('active', 'Ready to retest' if self.retest_status == 'not_retested' else 'Ready to retest again')
+        steps = [
+            ('Evidence', 'done' if count else 'todo', f'{count} attached' if count else 'None attached'),
+            ('Review', *review), ('Fix', *fix), ('Verify', *retest),
+        ]
+        return [{'name': name, 'state': state, 'detail': detail} for name, state, detail in steps]
+
+    @transaction.atomic
+    def withdraw_review(self, *, actor, reason):
+        """Return an approved or submitted finding to draft. True if it changed."""
+        current = type(self).objects.select_for_update().filter(
+            pk=self.pk, review_state__in=('approved', 'in_review'))
+        if not current.exists():
+            return False
+        cleared = {'review_state': 'draft', 'reviewed_by': None, 'reviewed_at': None, 'review_notes': ''}
+        current.update(**cleared, updated_at=timezone.now())
+        for name, value in cleared.items():
+            setattr(self, name, value)
+        ActivityLog.objects.create(
+            engagement_id=self.engagement_id, user=actor,
+            action=f'Returned finding to draft ({reason}): {self.title}',
+        )
+        return True
+
     REVIEW_CONTENT_FIELDS = (
-        'title', 'description', 'proof_of_concept', 'remediation', 'references',
+        'severity', 'title', 'description', 'proof_of_concept', 'remediation', 'references',
         'host', 'port', 'url', 'endpoint', 'http_method', 'parameter', 'affected_hosts',
         'cwe_id', 'discovered_host_id', 'attack_vector', 'attack_complexity',
         'privileges_required', 'user_interaction', 'scope', 'confidentiality_impact',
@@ -364,9 +440,20 @@ class Finding(models.Model):
                 self.review_notes = ''
                 if written is not None:
                     kwargs['update_fields'] = set(written) | {'review_state', 'reviewed_by', 'reviewed_at', 'review_notes'}
-        self.calculate_cvss()
-        # Auto-set severity from CVSS
-        if self.cvss_score >= 9.0:
+        if self.retest_status == 'fixed' and self.status != 'remediated':
+            # Reopened after a verified fix, so the next fix needs its own retest.
+            # The earlier attempt stays in the history.
+            self.retest_status = 'not_retested'
+            if kwargs.get('update_fields') is not None:
+                kwargs['update_fields'] = {*kwargs['update_fields'], 'retest_status'}
+        if self.has_cvss_metrics:
+            self.severity_basis = self.SeverityBasis.CVSS
+        if self.severity_basis == self.SeverityBasis.CVSS:
+            self.calculate_cvss()
+        # Severity follows the metrics, unless the source rated it without any.
+        if self.severity_basis == self.SeverityBasis.DECLARED:
+            pass
+        elif self.cvss_score >= 9.0:
             self.severity = 'critical'
         elif self.cvss_score >= 7.0:
             self.severity = 'high'
@@ -433,12 +520,64 @@ class Evidence(models.Model):
     class Meta:
         verbose_name_plural = 'evidence'
 
+    # An approval covers the evidence the reviewer saw. Marking a file reviewed
+    # is not a content change.
+    CONTENT_FIELDS = ('file', 'caption', 'request_response')
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        adding = self._state.adding
+        before = None if adding else type(self).objects.filter(pk=self.pk).values(*self.CONTENT_FIELDS).first()
+        super().save(*args, **kwargs)
+        after = type(self).objects.filter(pk=self.pk).values(*self.CONTENT_FIELDS).first()
+        self.review_withdrawn = before != after and self.finding.withdraw_review(
+            actor=self.uploaded_by, reason='evidence added' if adding else 'evidence changed')
+
+    @transaction.atomic
+    def delete(self, *args, actor=None, **kwargs):
+        finding = self.finding
+        result = super().delete(*args, **kwargs)
+        self.review_withdrawn = finding.withdraw_review(actor=actor, reason='evidence deleted')
+        return result
+
     def __str__(self):
         return self.caption or self.file.name
 
     @property
     def is_image(self):
         return self.file.name.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp'))
+
+
+class RetestAttempt(models.Model):
+    """One retest. Attempts are added, never edited, so the history can be trusted.
+
+    Finding.retest_* mirrors the latest attempt for filtering. Write through
+    vulns.services.retest.record_retest.
+    """
+    class Outcome(models.TextChoices):
+        FIXED = 'fixed', 'Fixed'
+        PARTIALLY_FIXED = 'partial', 'Partially fixed'
+        STILL_PRESENT = 'still_present', 'Still present'
+
+    finding = models.ForeignKey(Finding, on_delete=models.CASCADE, related_name='retests')
+    outcome = models.CharField(max_length=20, choices=Outcome.choices)
+    performed_on = models.DateField()
+    notes = models.TextField(blank=True)
+    performed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='retest_attempts',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'pk']
+
+    def __str__(self):
+        return f'{self.get_outcome_display()} on {self.performed_on}'
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('Retest attempts cannot be edited. Record a new attempt.')
+        super().save(*args, **kwargs)
 
 
 class FindingComment(models.Model):

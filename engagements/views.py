@@ -1,6 +1,6 @@
 from .selectors import assignable_clients
 from .services import create_engagement, ensure_scope_editable
-from .selectors import engagement_work_queue, attack_path_context
+from .selectors import engagement_work_queue, proof_coverage, attack_path_context
 from django.core.exceptions import ValidationError
 from django.views.decorators.http import require_POST
 from django.shortcuts import render, get_object_or_404, redirect
@@ -130,8 +130,8 @@ def engagement_detail(request, pk):
 
     # Risk score — clients only see approved findings everywhere
     all_findings = engagement.findings.all()
+    from vulns.models import Finding
     if is_client:
-        from vulns.models import Finding
         all_findings = all_findings.filter(review_state=Finding.ReviewState.APPROVED)
     risk_score = calculate_engagement_risk_score(all_findings)
     risk_label_text, risk_color = _risk_label(risk_score)
@@ -147,7 +147,9 @@ def engagement_detail(request, pk):
         'engagement': engagement,
         'note_form': note_form,
         'notes': engagement.notes.select_related('author')[:20] if not is_client else [],
-        'findings': all_findings.select_related('engagement')[:10],
+        'findings': all_findings.select_related('engagement').annotate(evidence_total=Count('evidence', distinct=True))[:5],
+        'proof_coverage': proof_coverage(engagement, all_findings, is_client=is_client),
+        'severity_rows': [(key, label, sev_counts[key]) for key, label in Finding.Severity.choices],
         'activity': engagement.activity_logs.select_related('user')[:15] if not is_client else [],
         'members': members,
         'pending_invitations': pending_invitations,

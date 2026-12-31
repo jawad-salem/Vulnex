@@ -9,28 +9,21 @@ import re
 import defusedxml.ElementTree as ET
 from urllib.parse import urlparse
 
-
-_CVSS_IMPACTS = {
-    'critical': {'c': 'H', 'i': 'H', 'a': 'H'},
-    'high': {'c': 'H', 'i': 'L', 'a': 'N'},
-    'medium': {'c': 'L', 'i': 'L', 'a': 'N'},
-    'low': {'c': 'L', 'i': 'N', 'a': 'N'},
-    'info': {'c': 'N', 'i': 'N', 'a': 'N'},
-}
+from .models import Finding
 
 
-def _cvss_defaults(sev):
-    """Sensible CVSS v3.1 defaults when the tool itself doesn't emit vectors."""
-    imp = _CVSS_IMPACTS.get(sev, _CVSS_IMPACTS['info'])
-    return {
-        'attack_vector': 'N',
-        'attack_complexity': 'L',
-        'privileges_required': 'N',
-        'user_interaction': 'N',
-        'confidentiality_impact': imp['c'],
-        'integrity_impact': imp['i'],
-        'availability_impact': imp['a'],
-    }
+def _cvss_metrics(*vectors):
+    """Metrics from the first usable CVSS v3 vector the tool supplied.
+
+    Returns {} when there is none. Metrics are never inferred from a severity
+    label: that would put a vector in the report that nobody assessed.
+    """
+    for vector in vectors:
+        try:
+            return Finding.parse_cvss_vector(str(vector or ''))
+        except ValueError:
+            continue
+    return {}
 
 
 _CWE_RE = re.compile(r'CWE[-\s]?(\d+)', re.IGNORECASE)
@@ -53,14 +46,6 @@ def parse_nuclei_json(content: bytes) -> list[dict]:
     """Parse Nuclei JSONL output into findings."""
     findings = []
     text = content.decode('utf-8', errors='replace')
-
-    severity_map = {
-        'critical': {'c': 'H', 'i': 'H', 'a': 'H'},
-        'high': {'c': 'H', 'i': 'L', 'a': 'N'},
-        'medium': {'c': 'L', 'i': 'L', 'a': 'N'},
-        'low': {'c': 'L', 'i': 'N', 'a': 'N'},
-        'info': {'c': 'N', 'i': 'N', 'a': 'N'},
-    }
 
     # Support both JSON array and JSONL (one object per line)
     items = []
@@ -87,15 +72,15 @@ def parse_nuclei_json(content: bytes) -> list[dict]:
 
         info = item.get('info', {})
         sev = info.get('severity', 'info').lower()
-        if sev not in severity_map:
+        if sev not in Finding.Severity.values:
             sev = 'info'
 
-        impacts = severity_map[sev]
+        classification = info.get('classification') or {}
         refs = info.get('reference', [])
         if isinstance(refs, list):
             refs = '\n'.join(refs)
 
-        cwe_ids = info.get('classification', {}).get('cwe-id', [])
+        cwe_ids = classification.get('cwe-id') or []
         cwe = cwe_ids[0] if cwe_ids else ''
 
         # Extract host/url from matched-at
@@ -132,14 +117,14 @@ def parse_nuclei_json(content: bytes) -> list[dict]:
             'references': refs,
             'cwe_id': str(cwe),
             'severity': sev,
-            'attack_vector': 'N',
-            'attack_complexity': 'L',
-            'privileges_required': 'N',
-            'user_interaction': 'N',
-            'confidentiality_impact': impacts['c'],
-            'integrity_impact': impacts['i'],
-            'availability_impact': impacts['a'],
+            **_cvss_metrics(classification.get('cvss-metrics')),
         }
+        try:
+            score = float(classification.get('cvss-score'))
+            if 0 < score <= 10:
+                finding_data['cvss_score'] = score
+        except (TypeError, ValueError):
+            pass
         if port_val:
             finding_data['port'] = port_val
 
@@ -185,13 +170,6 @@ def parse_nikto_json(content: bytes) -> list[dict]:
                 'http_method': method if method in ('GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD') else '',
                 'references': refs,
                 'severity': 'low',
-                'attack_vector': 'N',
-                'attack_complexity': 'L',
-                'privileges_required': 'N',
-                'user_interaction': 'N',
-                'confidentiality_impact': 'L',
-                'integrity_impact': 'N',
-                'availability_impact': 'N',
             })
 
     return findings
@@ -273,7 +251,6 @@ def parse_burp_xml(content: bytes) -> list[dict]:
             'confidence': _text(issue, 'confidence'),
             'severity': sev,
             'cwe_id': cwe,
-            **_cvss_defaults(sev),
         }
         if port:
             data['port'] = port
@@ -364,7 +341,7 @@ def parse_nessus_xml(content: bytes) -> list[dict]:
                 'references': '\n'.join(refs),
                 'severity': sev,
                 'cwe_id': cwe,
-                **_cvss_defaults(sev),
+                **_cvss_metrics(_text(item, 'cvss3_vector')),
             }
             if port:
                 data['port'] = port
@@ -447,7 +424,6 @@ def parse_zap_json(content: bytes) -> list[dict]:
                     else '',
                     'severity': sev,
                     'cwe_id': cwe_id,
-                    **_cvss_defaults(sev),
                 }
                 if port_val:
                     data_entry['port'] = port_val
@@ -511,7 +487,6 @@ def parse_semgrep_json(content: bytes) -> list[dict]:
             'references': '\n'.join(refs),
             'severity': sev,
             'cwe_id': cwe,
-            **_cvss_defaults(sev),
         }
         findings.append(data_entry)
     return findings

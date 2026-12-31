@@ -1,5 +1,6 @@
 from django import forms
-from .models import Finding, Evidence, FindingComment
+from django.utils import timezone
+from .models import Finding, Evidence, FindingComment, RetestAttempt
 from recon.models import DiscoveredHost
 
 
@@ -118,19 +119,26 @@ class EvidenceForm(forms.ModelForm):
         return f
 
 
-class RetestForm(forms.ModelForm):
-    class Meta:
-        model = Finding
-        fields = ['retest_status', 'retest_date', 'retest_notes']
-        widgets = {
-            'retest_date': forms.DateInput(attrs={'type': 'date'}),
-            'retest_notes': forms.Textarea(attrs={'rows': 4, 'placeholder': 'What was verified, commands run, screenshots…'}),
-        }
+class RetestForm(forms.Form):
+    """One new attempt. Field names match the finding columns they update."""
+    retest_status = forms.ChoiceField(label='Outcome', choices=RetestAttempt.Outcome.choices)
+    retest_date = forms.DateField(
+        label='Date', required=False, widget=forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'))
+    retest_notes = forms.CharField(
+        label='What you checked', required=False,
+        widget=forms.Textarea(attrs={'rows': 3, 'placeholder': 'Steps repeated, response received'}))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['retest_date'].initial = timezone.localdate
         for field in self.fields.values():
             field.widget.attrs.setdefault('class', 'form-input')
+
+    def clean_retest_date(self):
+        value = self.cleaned_data['retest_date']
+        if value and value > timezone.localdate():
+            raise forms.ValidationError('The retest date cannot be in the future.')
+        return value
 
 
 class FindingCommentForm(forms.ModelForm):

@@ -14,7 +14,7 @@ def engagement_work_queue(engagement, user):
     counts = findings.aggregate(
         review=Count('pk', filter=Q(review_state=Finding.ReviewState.IN_REVIEW)),
         drafts=Count('pk', filter=Q(review_state__in=[Finding.ReviewState.DRAFT, Finding.ReviewState.CHANGES_REQUESTED])),
-        retest=Count('pk', filter=Q(status=Finding.Status.REMEDIATED, retest_status=Finding.RetestStatus.NOT_RETESTED)),
+        retest=Count('pk', filter=Finding.READY_TO_RETEST),
     )
     checklist = engagement.checklist_items.aggregate(
         total=Count('pk'), done=Count('pk', filter=Q(status__in=['completed', 'not_applicable']))
@@ -33,8 +33,8 @@ def engagement_work_queue(engagement, user):
          'description': f"{counts['drafts']} findings still in draft or requiring changes.",
          'url': findings_url + '?review=in_review', 'action': 'Review findings', 'attention': bool(counts['review'])},
         {'label': 'Retest queue', 'value': str(counts['retest']),
-         'description': 'Remediated findings awaiting their first verification.',
-         'url': findings_url + '?status=remediated&retest=not_retested', 'action': 'Open retests', 'attention': bool(counts['retest'])},
+         'description': 'Reported fixes that no retest has confirmed.',
+         'url': findings_url + '?retest=ready', 'action': 'Open retests', 'attention': bool(counts['retest'])},
     ]
 
     if engagement.engagement_type == 'red_team':
@@ -43,6 +43,28 @@ def engagement_work_queue(engagement, user):
                        'url': reverse('engagements:attack_path_list', args=[engagement.pk]),
                        'action': 'Open attack paths', 'attention': not engagement.attack_paths.exists()})
     return rows
+
+
+def proof_coverage(engagement, findings, *, is_client=False):
+    """The proof trail for a whole engagement: how many findings passed each step.
+
+    False positives and accepted risks are left out, because nobody will fix them.
+    Returns [] when there is nothing to prove.
+    """
+    findings = findings.exclude(status__in=[Finding.Status.FALSE_POSITIVE, Finding.Status.ACCEPTED])
+    total = findings.count()
+    if not total:
+        return []
+    url = reverse('vulns:list', args=[engagement.pk])
+    approved = Q(review_state=Finding.ReviewState.APPROVED)
+    steps = [
+        ('Evidence', findings.filter(evidence__isnull=False).distinct().count(), 'have evidence', '?evidence=missing'),
+        ('Review', findings.filter(approved).count(), 'approved', '?review=in_review'),
+        ('Fix', findings.filter(status=Finding.Status.REMEDIATED).count(), 'reported fixed', '?status=remediated'),
+        ('Verify', findings.filter(status=Finding.Status.REMEDIATED, retest_status=Finding.RetestStatus.FIXED).count(), 'verified fixed', '?retest=fixed'),
+    ]
+    return [{'name': name, 'state': 'done' if done == total else 'todo', 'detail': f'{done} of {total} {words}',
+             'url': '' if is_client else url + query} for name, done, words, query in steps]
 
 
 def attack_path_context(path, user):
