@@ -83,6 +83,8 @@ class Report(models.Model):
     report_type = models.CharField(max_length=20, choices=ReportType.choices, default=ReportType.FULL)
     file = models.FileField(upload_to='reports/%Y/%m/', storage=protected_storage, blank=True)
     generated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    # None for reports made before this was recorded.
+    approved_only = models.BooleanField(null=True, editable=False)
     published_at = models.DateTimeField(null=True, blank=True)
     published_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='published_reports')
     created_at = models.DateTimeField(auto_now_add=True)

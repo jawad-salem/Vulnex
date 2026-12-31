@@ -40,6 +40,7 @@ class _PlatypusBuilder(HTMLParser):
         self._cur_table: list[list[str]] | None = None
         self._cur_row: list[str] | None = None
         self._table_has_header: bool = False
+        self._link_open = False
 
     # — helpers —
     def _flush_para(self, style: str = 'body'):
@@ -69,8 +70,13 @@ class _PlatypusBuilder(HTMLParser):
             # Escape &, <, > and " so the URL is a well-formed XML attribute for
             # ReportLab's paragraph parser — a bare '&' (e.g. ?a=1&b=2) would
             # otherwise raise and abort PDF generation.
-            href = xml_escape(attr_dict.get('href', ''), {'"': '&quot;'})
-            self._push_inline(f'<link href="{href}" color="#378ADD">')
+            href = attr_dict.get('href') or ''
+            # ReportLab refuses the whole document over a link it cannot
+            # resolve, such as "#section", so those stay plain text.
+            self._link_open = href.lower().startswith(('http://', 'https://', 'mailto:'))
+            if self._link_open:
+                href = xml_escape(href, {'"': '&quot;'})
+                self._push_inline(f'<link href="{href}" color="#378ADD">')
         elif tag == 'br':
             self._push_inline('<br/>')
         elif tag in ('p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote'):
@@ -116,7 +122,9 @@ class _PlatypusBuilder(HTMLParser):
                 return
             self._push_inline('</font>')
         elif tag == 'a':
-            self._push_inline('</link>')
+            if self._link_open:
+                self._push_inline('</link>')
+            self._link_open = False
         elif tag in ('p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote'):
             self._flush_para(style=tag if tag != 'p' else 'body')
             if self._stack and self._stack[-1] == tag:
@@ -265,7 +273,7 @@ def markdown_to_platypus(raw: str, styles, brand_primary=None):
                 [Paragraph(cell or '', body_style) for cell in row]
                 for row in rows
             ]
-            tbl = Table(data, hAlign='LEFT')
+            tbl = Table(data, hAlign='LEFT', splitInRow=1)
             tstyle = [
                 ('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#cccccc')),
                 ('VALIGN', (0, 0), (-1, -1), 'TOP'),

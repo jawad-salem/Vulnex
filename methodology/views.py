@@ -34,7 +34,8 @@ def methodology_dashboard(request, engagement_pk):
                 status = ec.status if ec else 'not_started'
                 items.append({'item': it, 'status': status, 'notes': ec.notes if ec else ''})
                 c_total += 1
-                if status == 'completed':
+                # N/A counts as decided, as it does on the engagement overview.
+                if status in ('completed', 'not_applicable'):
                     c_done += 1
             cats.append({'category': cat, 'items': items, 'done': c_done, 'total': c_total})
             m_total += c_total

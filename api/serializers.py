@@ -216,8 +216,16 @@ class EvidenceSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Evidence
-        fields = ['id', 'finding', 'file', 'caption', 'uploaded_at']
-        read_only_fields = ['id', 'uploaded_at']
+        fields = ['id', 'finding', 'file', 'caption', 'request_response', 'sha256', 'uploaded_at']
+        read_only_fields = ['id', 'sha256', 'uploaded_at']
+
+    def to_representation(self, instance):
+        # The storage has no public address. Give the name and the route that
+        # checks access instead.
+        data = super().to_representation(instance)
+        data['file'] = instance.file.name.rsplit('/', 1)[-1]
+        data['download_url'] = f'/api/v1/findings/{instance.finding_id}/evidence/{instance.pk}/'
+        return data
 
 
 class DiscoveredHostSerializer(serializers.ModelSerializer):
@@ -283,7 +291,7 @@ class ReportSerializer(serializers.ModelSerializer):
         model = Report
         fields = [
             'id', 'engagement', 'title', 'report_type',
-            'generated_by', 'created_at', 'published_at', 'published_by',
+            'generated_by', 'created_at', 'approved_only', 'published_at', 'published_by',
         ]
         read_only_fields = fields
 

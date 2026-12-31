@@ -9,11 +9,12 @@ from vulns.services.retest import record_retest
 from vulns.services.workflow import visible_findings, transition_review
 from drf_spectacular.utils import extend_schema
 from django.http import FileResponse
+from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
@@ -190,6 +191,24 @@ class FindingViewSet(viewsets.ModelViewSet):
         ser.is_valid(raise_exception=True)
         ev = ser.save(uploaded_by=request.user)
         return Response(EvidenceSerializer(ev).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(operation_id='v1_findings_evidence_download', responses={(200, 'application/octet-stream'): bytes})
+    @action(detail=True, methods=['get'], url_path=r'evidence/(?P<evidence_id>\d+)', permission_classes=[IsEngagementMember])
+    def evidence_file(self, request, pk=None, evidence_id=None):
+        """Download one evidence file. Recorded in the audit log."""
+        finding = self.get_object()
+        evidence = get_object_or_404(finding.evidence, pk=evidence_id)
+        filename = evidence.file.name.rsplit('/', 1)[-1]
+        try:
+            file = evidence.file.open('rb')
+        except (OSError, ValueError):
+            raise NotFound('The evidence file is missing.')
+        AuditLog.record(
+            actor=request.user, action=AuditLog.Action.EVIDENCE_DOWNLOAD, target=str(evidence.pk),
+            details={'engagement': finding.engagement.name, 'finding': str(finding.pk), 'filename': filename, 'via': 'api'},
+            request=request,
+        )
+        return FileResponse(file, as_attachment=True, filename=filename)
 
 
 class DiscoveredHostViewSet(viewsets.ReadOnlyModelViewSet):

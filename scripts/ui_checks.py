@@ -199,7 +199,7 @@ class WorkspaceBrowserChecks(StaticLiveServerTestCase):
             page.screenshot(path=str(output/'work-queue-page-2.png'), full_page=True)
             page.goto(self.live_server_url + reverse('reports:dashboard', args=[self.eng.pk]), wait_until='networkidle')
             page.locator('.report-publication summary').click()
-            page.get_by_role('checkbox').check()
+            page.get_by_label('I reviewed this PDF').check()
             page.get_by_role('button', name='Publish this PDF', exact=True).click()
             expect(page.get_by_text('Published to client', exact=True)).to_be_visible()
             page.locator('.report-publication summary').click()

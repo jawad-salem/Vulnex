@@ -12,7 +12,7 @@ from .selectors import visible_reports
 from engagements.models import Engagement, ActivityLog
 from .models import Report, ReportTemplate
 from .forms import ReportGenerateForm, ReportTemplateForm
-from .generator import generate_report_pdf
+from .generator import generate_report_pdf, report_findings
 from accounts.decorators import engagement_access, engagement_edit_required, role_required
 from accounts.models import AuditLog
 
@@ -44,14 +44,16 @@ REPORT_RATE_LIMIT_MAX = 5      # max generations per window per user
 def _rate_limit_report(user_id: int) -> bool:
     """Returns True if the request is allowed, False if rate-limited."""
     key = f'report_gen_rate:{user_id}'
-    count = cache.get(key, 0)
-    if count >= REPORT_RATE_LIMIT_MAX:
-        return False
-    if count == 0:
-        cache.set(key, 1, REPORT_RATE_LIMIT_WINDOW)
-    else:
-        cache.incr(key)
-    return True
+    if cache.add(key, 1, REPORT_RATE_LIMIT_WINDOW):
+        return True
+    try:
+        return cache.incr(key) <= REPORT_RATE_LIMIT_MAX
+    except ValueError:  # expired between the two calls
+        return True
+
+
+def _unapproved(engagement):
+    return report_findings(engagement, include_drafts=True).exclude(review_state='approved').count()
 
 
 @login_required
@@ -70,6 +72,8 @@ def report_dashboard(request, engagement_pk):
         'can_publish': engagement.user_is_lead(request.user),
         'can_generate': request.eng_role in ('admin', 'lead', 'pentester'),
         'generate_form': generate_form,
+        'approved_total': report_findings(engagement).count(),
+        'unapproved_total': _unapproved(engagement),
         'templates': ReportTemplate.objects.all(),
     }
     return render(request, 'reports/dashboard.html', context)
@@ -87,18 +91,25 @@ def generate_report(request, engagement_pk):
 
     report_type = form.cleaned_data['report_type']
     template = form.cleaned_data.get('template')
+    include_drafts = form.cleaned_data['include_drafts']
+    left_out = 0 if include_drafts else _unapproved(engagement)
+    if left_out and not report_findings(engagement).exists():
+        # It would tell the client that nothing was found.
+        messages.error(request, f'No finding is approved yet, and {left_out} still need review. Approve them first, or generate a working draft.')
+        return redirect('reports:dashboard', engagement_pk=engagement_pk)
 
     if not _rate_limit_report(request.user.pk):
         messages.error(request, 'Too many report generations. Please wait a minute and try again.')
         return redirect('reports:dashboard', engagement_pk=engagement_pk)
 
-    pdf_bytes = generate_report_pdf(engagement, report_type, template=template)
+    pdf_bytes = generate_report_pdf(engagement, report_type, template=template, include_drafts=include_drafts)
 
     report = Report.objects.create(
         engagement=engagement,
         title=f'{engagement.name} — {dict(Report.ReportType.choices).get(report_type, "Report")}',
         report_type=report_type,
         generated_by=request.user,
+        approved_only=not include_drafts,
     )
 
     from django.core.files.base import ContentFile
@@ -119,10 +130,16 @@ def generate_report(request, engagement_pk):
             'engagement': engagement.name,
             'type': report_type,
             'template': template.name if template else None,
+            'approved_only': not include_drafts,
         },
         request=request,
     )
-    messages.success(request, 'Report generated successfully.')
+    if include_drafts:
+        messages.success(request, 'Working draft generated. It cannot be published to the client.')
+    elif left_out:
+        messages.success(request, f'Report generated. {left_out} finding{"s were" if left_out > 1 else " was"} left out because the review is not finished.')
+    else:
+        messages.success(request, 'Report generated.')
     return redirect('reports:dashboard', engagement_pk=engagement_pk)
 
 
@@ -153,16 +170,18 @@ def download_report(request, pk):
 @engagement_access(allow_client=False)
 def preview_report(request, engagement_pk):
     engagement = request.engagement
-    report_type = request.GET.get('type', 'full')
-    template_id = request.GET.get('template')
-    template = None
-    if template_id:
-        template = ReportTemplate.objects.filter(pk=template_id).first()
+    form = ReportGenerateForm({'report_type': request.GET.get('type', 'full'), 'template': request.GET.get('template'),
+                               'include_drafts': request.GET.get('drafts')})
+    if not form.is_valid():
+        return HttpResponse('Invalid report options.', status=400)
 
     if not _rate_limit_report(request.user.pk):
         return HttpResponse('Too many requests. Please wait a minute.', status=429)
 
-    pdf_bytes = generate_report_pdf(engagement, report_type, template=template)
+    pdf_bytes = generate_report_pdf(
+        engagement, form.cleaned_data['report_type'], template=form.cleaned_data['template'],
+        include_drafts=form.cleaned_data['include_drafts'],
+    )
 
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
     response['Content-Disposition'] = 'inline; filename="preview.pdf"'
@@ -253,6 +272,8 @@ def publish_report(request, pk):
     if action == 'publish':
         if request.POST.get('acknowledged') != 'on':
             messages.error(request, 'Review this PDF and confirm that it is ready to share with the client.')
+        elif report.approved_only is False:
+            messages.error(request, 'This is a working draft with findings that are not approved. Generate a report without them to publish.')
         elif not report.file or not report.file.storage.exists(report.file.name):
             messages.error(request, 'The report file is missing; generate a new report.')
         elif not report.published_at:

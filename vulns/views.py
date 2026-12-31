@@ -10,7 +10,7 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.http import HttpResponse, FileResponse, HttpResponseForbidden
+from django.http import Http404, HttpResponse, FileResponse, HttpResponseForbidden
 from django.db.models import Case, Count, F, Q, When
 from django.utils import timezone
 from engagements.models import ActivityLog
@@ -817,6 +817,10 @@ def evidence_download(request, pk):
             evidence.finding.review_state != Finding.ReviewState.APPROVED:
         return HttpResponseForbidden('This evidence is not yet available.')
     filename = evidence.file.name.rsplit('/', 1)[-1]
+    try:
+        file = evidence.file.open('rb')
+    except (OSError, ValueError):
+        raise Http404('The evidence file is missing.')
     AuditLog.record(
         actor=request.user,
         action=AuditLog.Action.EVIDENCE_DOWNLOAD,
@@ -828,7 +832,7 @@ def evidence_download(request, pk):
         },
         request=request,
     )
-    return FileResponse(evidence.file.open('rb'), filename=filename)
+    return FileResponse(file, filename=filename)
 
 
 @login_required

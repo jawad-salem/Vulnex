@@ -5,7 +5,8 @@ Generates professional penetration testing reports with:
 - Executive summary with risk score
 - Findings summary table (grouped by host)
 - Detailed findings with CVSS vectors
-- Remediation recommendations
+- Evidence, with the hash taken when it was uploaded
+- Remediation plan
 """
 import io
 import math
@@ -14,6 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from xml.sax.saxutils import escape as xml_escape
 
+from django.db.models import F
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -25,6 +27,7 @@ from reportlab.platypus import (
 from reportlab.lib.enums import TA_CENTER
 from reportlab.graphics.shapes import Drawing, Circle, String, Line, PolyLine
 
+from reports.evidence import evidence_flowables
 from reports.markdown import markdown_to_platypus
 
 
@@ -109,7 +112,16 @@ def _build_brand(engagement, template):
     )
 
 
-def _footer_drawer(footer_text: str, accent: colors.Color):
+DRAFT_NOTICE = 'WORKING DRAFT, includes findings that are not approved'
+
+
+def report_findings(engagement, include_drafts=False):
+    """The findings a report covers. Ruled-out ones are never reported."""
+    findings = engagement.findings.exclude(status='false_positive')
+    return findings if include_drafts else findings.filter(review_state='approved')
+
+
+def _footer_drawer(footer_text: str, accent: colors.Color, draft=False):
     """Return an onPage callback that paints `footer_text` + page # on every page."""
     def _draw(canvas, doc):
         canvas.saveState()
@@ -117,6 +129,12 @@ def _footer_drawer(footer_text: str, accent: colors.Color):
         canvas.setFillColor(colors.HexColor('#666666'))
         if footer_text:
             canvas.drawString(20 * mm, 12 * mm, footer_text[:200])
+        if draft:
+            canvas.setFont('Helvetica-Bold', 8)
+            canvas.setFillColor(colors.HexColor('#C0392B'))
+            canvas.drawCentredString(A4[0] / 2, A4[1] - 14 * mm, DRAFT_NOTICE)
+            canvas.setFont('Helvetica', 8)
+            canvas.setFillColor(colors.HexColor('#666666'))
         page_str = f'Page {doc.page}'
         canvas.drawRightString(A4[0] - 20 * mm, 12 * mm, page_str)
         canvas.setStrokeColor(accent)
@@ -141,13 +159,16 @@ def _logo_flowable(path: str, max_width=2.2 * inch, max_height=1.1 * inch):
     return img
 
 
-def generate_report_pdf(engagement, report_type='full', template=None, cover_only=False):
+def generate_report_pdf(engagement, report_type='full', template=None, cover_only=False, include_drafts=False):
     """Generate a PDF report for the given engagement. Returns bytes.
 
     ``template`` overrides the resolved ReportTemplate; when absent, the
     engagement's client default is used, else the library's default, else
     a hard-coded brand. ``cover_only=True`` renders just the cover page as
     a preview for the template picker.
+
+    Only approved findings are included. ``include_drafts=True`` adds the rest
+    and marks every page as a working draft.
     """
     template = _resolve_template(engagement, template)
     brand = _build_brand(engagement, template)
@@ -183,6 +204,12 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
         'BodyText2', parent=styles['Normal'], fontSize=10,
         leading=14, spaceAfter=8,
     ))
+    styles.add(ParagraphStyle('Cell', parent=styles['Normal'], fontSize=9, leading=12))
+
+    def cell(text):
+        # Table cells hold Paragraphs, because plain strings neither wrap nor
+        # understand escaped characters.
+        return Paragraph(_esc(text), styles['Cell'])
 
     elements = []
 
@@ -204,7 +231,8 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
     elements.append(HRFlowable(width='60%', color=brand.primary, thickness=2))
     elements.append(Spacer(1, 0.3 * inch))
     elements.append(Paragraph(_esc(engagement.name), styles['CoverSubtitle']))
-    elements.append(Paragraph(f'Client: {_esc(engagement.client_name)}', styles['CoverSubtitle']))
+    if engagement.client_name:
+        elements.append(Paragraph(f'Client: {_esc(engagement.client_name)}', styles['CoverSubtitle']))
     elements.append(Paragraph(
         f'Type: {engagement.get_engagement_type_display()}', styles['CoverSubtitle']
     ))
@@ -223,6 +251,9 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
         'Conf', parent=styles['Normal'], fontSize=12, alignment=TA_CENTER,
         textColor=colors.HexColor('#E24B4A'), fontName='Helvetica-Bold',
     )))
+    if include_drafts:
+        elements.append(Spacer(1, 0.2 * inch))
+        elements.append(Paragraph(DRAFT_NOTICE, styles['CoverSubtitle']))
 
     if cover_only:
         doc.build(
@@ -237,20 +268,37 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
 
     # Findings query — deferred until past the cover-only bailout so the
     # template preview endpoint can render with an unsaved engagement stub.
-    findings = engagement.findings.all().order_by(
-        models_severity_order(), '-cvss_score'
+    # Unscored findings go last: PostgreSQL would otherwise put NULL first.
+    findings = report_findings(engagement, include_drafts).order_by(
+        models_severity_order(), F('cvss_score').desc(nulls_last=True), 'created_at',
     )
+    detailed = report_type in ('full', 'technical')
+    attack_paths = []
+    if engagement.engagement_type == 'red_team':
+        paths = engagement.attack_paths.prefetch_related('nodes', 'edges__finding')
+        attack_paths = list(paths if include_drafts else paths.filter(shared_with_client=True))
+    sections = ['Scope', 'Findings summary']
+    if report_type != 'technical':
+        sections.insert(0, 'Executive summary')
+    if detailed:
+        sections.append('Detailed findings')
+    sections.append('Remediation plan')
+    if attack_paths:
+        sections.append('Attack paths')
 
-    # ── Table of contents placeholder ──
+    def heading(name):
+        return Paragraph(f'{sections.index(name) + 1}. {name}', styles['SectionHeading'])
+
+    # ── Table of contents ──
     elements.append(Paragraph('Table of contents', styles['SectionHeading']))
-    toc_items = ['1. Executive summary', '2. Scope', '3. Findings summary',
-                 '4. Detailed findings', '5. Remediation recommendations']
-    for item in toc_items:
-        elements.append(Paragraph(item, styles['BodyText2']))
+    for number, name in enumerate(sections, 1):
+        elements.append(Paragraph(f'{number}. {name}', styles['BodyText2']))
     elements.append(PageBreak())
 
-    # ── 1. Executive summary ──
-    elements.append(Paragraph('1. Executive summary', styles['SectionHeading']))
+    # ── Executive summary ──
+    summary_start = len(elements)
+    if report_type != 'technical':
+        elements.append(heading('Executive summary'))
 
     if brand.preamble:
         for line in brand.preamble.splitlines():
@@ -266,9 +314,9 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
     info = findings.filter(severity='info').count()
 
     exec_text = (
-        f'A {engagement.get_engagement_type_display().lower()} was conducted against '
-        f'{engagement.client_name} targeting the agreed-upon scope. '
-        f'A total of <b>{total}</b> findings were identified: '
+        f'This report covers the {_esc(engagement.get_engagement_type_display())} assessment'
+        f'{" of " + _esc(engagement.client_name) if engagement.client_name else ""}, limited to the agreed scope. '
+        f'It contains <b>{total}</b> finding{"" if total == 1 else "s"}: '
         f'<font color="#E24B4A"><b>{crit} critical</b></font>, '
         f'<font color="#D85A30"><b>{high} high</b></font>, '
         f'<font color="#EF9F27"><b>{med} medium</b></font>, '
@@ -281,6 +329,13 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
         elements.append(Spacer(1, 8))
         elements.append(Paragraph(_esc(engagement.description), styles['BodyText2']))
 
+    risk_score = calculate_engagement_risk_score(findings)
+    risk_label, risk_color = _risk_label(risk_score)
+    if total:
+        elements.append(Paragraph(
+            f'Overall risk score: <font color="{risk_color}"><b>{risk_score:.1f}/10 ({risk_label})</b></font>',
+            styles['BodyText2'],
+        ))
     elements.append(Spacer(1, 12))
 
     # Severity summary table
@@ -309,9 +364,12 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
     ]))
     elements.append(summary_table)
     elements.append(PageBreak())
+    if report_type == 'technical':
+        # The engineers' version goes straight to scope and findings.
+        del elements[summary_start:]
 
     # ── 2. Scope ──
-    elements.append(Paragraph('2. Scope', styles['SectionHeading']))
+    elements.append(heading('Scope'))
     elements.append(Paragraph('<b>In-scope targets:</b>', styles['BodyText2']))
     for target in engagement.scope_targets:
         elements.append(Paragraph(f'&bull; {_esc(target)}', styles['BodyText2']))
@@ -329,19 +387,8 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
         elements.append(Paragraph(_esc(engagement.rules_of_engagement), styles['BodyText2']))
     elements.append(PageBreak())
 
-    # ── Risk score ──
-    risk_score = calculate_engagement_risk_score(findings)
-
-    elements.append(Spacer(1, 12))
-    risk_label, risk_color = _risk_label(risk_score)
-    elements.append(Paragraph(
-        f'Overall risk score: <font color="{risk_color}"><b>{risk_score:.1f}/10 ({risk_label})</b></font>',
-        styles['BodyText2'],
-    ))
-    elements.append(PageBreak())
-
-    # ── 3. Findings summary (grouped by host) ──
-    elements.append(Paragraph('3. Findings summary', styles['SectionHeading']))
+    # ── Findings summary (grouped by host) ──
+    elements.append(heading('Findings summary'))
 
     if total > 0:
         # Group findings by host
@@ -354,13 +401,13 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
             host_risk = calculate_engagement_risk_score(host_findings)
             worst = host_findings[0]  # already sorted by severity
             host_summary_data.append([
-                Paragraph(_esc(host_label[:50]), styles['BodyText2']),
+                cell(host_label[:80]),
                 str(len(host_findings)),
                 worst.get_severity_display(),
                 f'{host_risk:.1f}',
             ])
 
-        host_summary_table = Table(host_summary_data, colWidths=[200, 55, 65, 65])
+        host_summary_table = Table(host_summary_data, colWidths=[200, 55, 65, 65], repeatRows=1)
         host_summary_table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), brand.primary),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -382,14 +429,14 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
         for i, f in enumerate(findings, 1):
             findings_table_data.append([
                 str(i),
-                Paragraph(_esc(f.title[:80]), styles['BodyText2']),
+                cell(f.title),
                 f.get_severity_display(),
-                f'{f.cvss_score:.1f}' if f.cvss_score is not None else 'N/A',
+                f'{f.cvss_score:.1f}' if f.cvss_score is not None else '-',
                 f.get_status_display(),
             ])
 
         col_widths = [25, 250, 65, 45, 75]
-        findings_table = Table(findings_table_data, colWidths=col_widths)
+        findings_table = Table(findings_table_data, colWidths=col_widths, repeatRows=1)
         table_style = [
             ('BACKGROUND', (0, 0), (-1, 0), brand.primary),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -411,12 +458,12 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
         findings_table.setStyle(TableStyle(table_style))
         elements.append(findings_table)
     else:
-        elements.append(Paragraph('No findings were identified.', styles['BodyText2']))
+        elements.append(Paragraph('No findings were reported.', styles['BodyText2']))
     elements.append(PageBreak())
 
-    # ── 4. Detailed findings (grouped by host) ──
-    if report_type in ('full', 'technical'):
-        elements.append(Paragraph('4. Detailed findings', styles['SectionHeading']))
+    # ── Detailed findings (grouped by host) ──
+    if detailed:
+        elements.append(heading('Detailed findings'))
 
         if total > 0:
             host_groups = _group_findings_by_host(findings)
@@ -446,28 +493,27 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
 
                     info_data = [
                         ['Severity', f.get_severity_display()],
-                        ['CVSS Score', f'{f.cvss_score:.1f}' if f.cvss_score is not None else 'Not scored'],
-                        ['CVSS Vector', f.cvss_vector_string or f'Not scored (rating from {_esc(f.tool_source) or "source"})'],
-                        ['Status', f.get_status_display()],
+                        ['CVSS score', f'{f.cvss_score:.1f}' if f.cvss_score is not None else 'Not scored'],
                     ]
+                    if f.cvss_vector_string:
+                        info_data.append(['CVSS vector', cell(f.cvss_vector_string)])
+                    else:
+                        info_data.append(['Rated by', cell(f.tool_source or 'The testing team')])
+                    info_data.append(['Status', f.get_status_display()])
+                    if include_drafts:
+                        info_data.append(['Review', f.get_review_state_display()])
                     if f.host:
-                        location = _esc(f.host)
-                        if f.port:
-                            location += f':{f.port}'
-                        info_data.append(['Host', location])
+                        info_data.append(['Host', cell(f'{f.host}:{f.port}' if f.port else f.host)])
                     if f.url:
-                        info_data.append(['URL', _esc(f.url[:100])])
+                        info_data.append(['URL', cell(f.url)])
                     if f.endpoint:
-                        method_str = f'{f.http_method} ' if f.http_method else ''
-                        info_data.append(['Endpoint', f'{method_str}{_esc(f.endpoint)}'])
+                        info_data.append(['Endpoint', cell(f'{f.http_method} {f.endpoint}'.strip())])
                     if f.parameter:
-                        info_data.append(['Parameter', _esc(f.parameter)])
+                        info_data.append(['Parameter', cell(f.parameter)])
                     if f.cwe_id:
-                        info_data.append(['CWE', f.cwe_id])
-                    if f.affected_hosts:
-                        info_data.append(['Other Hosts', _esc(f.affected_hosts[:200])])
+                        info_data.append(['CWE', cell(f.cwe_id)])
                     if f.tool_source:
-                        info_data.append(['Discovered By', f.tool_source])
+                        info_data.append(['Found with', cell(f.tool_source)])
 
                     info_table = Table(info_data, colWidths=[100, 360])
                     info_table.setStyle(TableStyle([
@@ -495,6 +541,17 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
                             f.proof_of_concept, styles, brand_primary=brand.primary,
                         ))
 
+                    elements.extend(evidence_flowables(f, styles))
+
+                    affected = [line.strip() for line in f.affected_hosts.splitlines() if line.strip()]
+                    if affected:
+                        elements.append(Paragraph('<b>Also affected</b>', styles['BodyText2']))
+                        for line in affected[:AFFECTED_LIMIT]:
+                            elements.append(Paragraph(f'&bull; {_esc(line)}', styles['Cell']))
+                        if len(affected) > AFFECTED_LIMIT:
+                            elements.append(Paragraph(f'and {len(affected) - AFFECTED_LIMIT} more', styles['Cell']))
+                        elements.append(Spacer(1, 8))
+
                     if f.remediation:
                         elements.append(Paragraph('<b>Remediation</b>', styles['BodyText2']))
                         elements.extend(markdown_to_platypus(
@@ -507,6 +564,15 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
                             if ref.strip():
                                 elements.append(Paragraph(f'&bull; {_esc(ref.strip())}', styles['BodyText2']))
 
+                    retests = list(f.retests.order_by('created_at'))
+                    if retests:
+                        # The notes are written for the team, so they stay out.
+                        elements.append(Paragraph('<b>Retests</b>', styles['BodyText2']))
+                        for attempt in retests:
+                            elements.append(Paragraph(
+                                f'&bull; {attempt.performed_on:%B %d, %Y}: {attempt.get_outcome_display()}',
+                                styles['BodyText2']))
+
                     elements.append(HRFlowable(
                         width='100%', color=colors.HexColor('#eeeeee'), thickness=0.5
                     ))
@@ -514,48 +580,68 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
 
                 elements.append(PageBreak())
 
+    # ── Remediation plan ──
+    elements.append(heading('Remediation plan'))
+    to_fix = [f for f in findings if f.status in ('open', 'confirmed')]
+    if to_fix:
+        elements.append(Paragraph('Open findings in the order to fix them.', styles['BodyText2']))
+        rows = [['#', 'Finding', 'Severity', 'Fix by', 'Where']]
+        for number, f in enumerate(to_fix, 1):
+            rows.append([str(number), cell(f.title), f.get_severity_display(),
+                         f'{f.due_date:%Y-%m-%d}' if f.due_date else '-', cell(f.host or f.endpoint or '-')])
+        plan = Table(rows, colWidths=[25, 215, 65, 65, 110], repeatRows=1)
+        plan.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), brand.primary),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cccccc')),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ]))
+        elements.append(plan)
+    else:
+        elements.append(Paragraph('No open findings are left to fix.', styles['BodyText2']))
+    elements.append(PageBreak())
+
     # ── Attack paths (red team only) ──
-    if engagement.engagement_type == 'red_team':
-        attack_paths = list(engagement.attack_paths.prefetch_related('nodes', 'edges__finding'))
-        if attack_paths:
-            elements.append(Paragraph('Attack Paths', styles['SectionHeading']))
-            elements.append(Paragraph(
-                'Kill-chain visualizations from initial access through to the '
-                'engagement objective. Edges are labelled with the technique '
-                '(MITRE ATT&amp;CK ID where applicable) and link to the '
-                'underlying finding.',
-                styles['BodyText2'],
-            ))
-            for path in attack_paths:
-                elements.append(Paragraph(_esc(path.name), styles['SubHeading']))
-                if path.description:
-                    elements.append(Paragraph(_esc(path.description), styles['BodyText2']))
-                drawing = _render_attack_path(path)
-                if drawing is not None:
-                    elements.append(drawing)
-                # Edge listing for accessibility / printable copy.
-                edges = list(path.edges.select_related('from_node', 'to_node', 'finding'))
-                if edges:
-                    rows = [['From', 'Technique', 'ATT&CK', 'To', 'Finding']]
-                    for e in edges:
-                        rows.append([
-                            _esc(e.from_node.label),
-                            _esc(e.technique),
-                            _esc(e.mitre_attack_id or ''),
-                            _esc(e.to_node.label),
-                            _esc(e.finding.title) if e.finding_id else '',
-                        ])
-                    edge_table = Table(rows, colWidths=[35*mm, 35*mm, 18*mm, 35*mm, 47*mm])
-                    edge_table.setStyle(TableStyle([
-                        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-                        ('FONTSIZE', (0, 0), (-1, -1), 8),
-                        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#f1f5f9')),
-                        ('GRID', (0, 0), (-1, -1), 0.25, colors.HexColor('#cbd5e1')),
-                        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-                    ]))
-                    elements.append(edge_table)
-                elements.append(Spacer(1, 12))
-            elements.append(PageBreak())
+    if attack_paths:
+        elements.append(heading('Attack paths'))
+        elements.append(Paragraph(
+            'How access was gained, from the entry point to the objective. '
+            'Each step names the technique and its MITRE ATT&amp;CK ID, and '
+            'the finding behind it.',
+            styles['BodyText2'],
+        ))
+        reported = {f.pk for f in findings}
+        for path in attack_paths:
+            elements.append(Paragraph(_esc(path.name), styles['SubHeading']))
+            if path.description:
+                elements.append(Paragraph(_esc(path.description), styles['BodyText2']))
+            drawing = _render_attack_path(path)
+            if drawing is not None:
+                elements.append(drawing)
+            # Edge listing for accessibility / printable copy.
+            edges = list(path.edges.select_related('from_node', 'to_node', 'finding'))
+            if edges:
+                rows = [['#', 'From', 'Technique', 'ATT&CK', 'To', 'Finding']]
+                for number, e in enumerate(edges, 1):
+                    rows.append([
+                        str(number),
+                        cell(e.from_node.label), cell(e.technique), cell(e.mitre_attack_id or ''), cell(e.to_node.label),
+                        # A step may rest on a finding this report leaves out.
+                        cell(e.finding.title if e.finding_id in reported else ''),
+                    ])
+                edge_table = Table(rows, colWidths=[8*mm, 34*mm, 34*mm, 21*mm, 34*mm, 39*mm], repeatRows=1)
+                edge_table.setStyle(TableStyle([
+                    ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                    ('FONTSIZE', (0, 0), (-1, -1), 8),
+                    ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#f1f5f9')),
+                    ('GRID', (0, 0), (-1, -1), 0.25, colors.HexColor('#cbd5e1')),
+                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ]))
+                elements.append(edge_table)
+            elements.append(Spacer(1, 12))
+        elements.append(PageBreak())
 
     # ── Disclaimer ──
     if brand.disclaimer:
@@ -565,10 +651,13 @@ def generate_report_pdf(engagement, report_type='full', template=None, cover_onl
                 elements.append(Paragraph(_esc(line.strip()), styles['BodyText2']))
 
     # Build
-    footer_cb = _footer_drawer(brand.footer_text, brand.accent)
+    footer_cb = _footer_drawer(brand.footer_text, brand.accent, draft=include_drafts)
     doc.build(elements, onFirstPage=footer_cb, onLaterPages=footer_cb)
     buffer.seek(0)
     return buffer.getvalue()
+
+
+AFFECTED_LIMIT = 50
 
 
 def models_severity_order():
@@ -699,7 +788,8 @@ def _attack_path_depths(nodes, edges):
         cur = queue.pop(0)
         for nxt in out_adj.get(cur, []):
             d = depths[cur] + 1
-            if nxt not in depths or d > depths[nxt]:
+            # A path from before loops were refused would otherwise never end.
+            if d < len(nodes) and (nxt not in depths or d > depths[nxt]):
                 depths[nxt] = d
                 queue.append(nxt)
     for n in nodes:
@@ -714,18 +804,18 @@ def _render_attack_path(path):
     on the web side. Returns a Drawing or None if the path is empty.
     """
     nodes = list(path.nodes.all())
-    edges = list(path.edges.select_related('from_node', 'to_node').all())
+    edges = list(path.edges.select_related('from_node', 'to_node'))
     if not nodes:
         return None
 
     width = 460
-    height = max(180, min(420, len(nodes) * 50))
-    drawing = Drawing(width, height)
 
     depths = _attack_path_depths(nodes, edges)
     by_depth = defaultdict(list)
     for n in nodes:
         by_depth[depths[n.pk]].append(n)
+    height = min(60 + 50 * max(map(len, by_depth.values())), 420)
+    drawing = Drawing(width, height)
     max_depth = max(by_depth.keys()) if by_depth else 0
     col_spacing = (width - 80) / max(max_depth, 1)
 
@@ -739,7 +829,7 @@ def _render_attack_path(path):
             )
 
     # Edges
-    for e in edges:
+    for number, e in enumerate(edges, 1):
         p1 = positions.get(e.from_node_id)
         p2 = positions.get(e.to_node_id)
         if not p1 or not p2:
@@ -762,13 +852,10 @@ def _render_attack_path(path):
            fillColor=colors.HexColor('#475569'),
            strokeWidth=0.5)
         drawing.add(arrow)
-        # Edge label.
-        label = e.technique
-        if e.mitre_attack_id:
-            label += f' ({e.mitre_attack_id})'
+        # The number of the step in the table below. Names would overlap.
         mx = (p1[0] + p2[0]) / 2
         my = (p1[1] + p2[1]) / 2 + 4
-        drawing.add(String(mx, my, label[:36],
+        drawing.add(String(mx, my, str(number),
                            fontSize=7, fillColor=colors.HexColor('#475569'),
                            textAnchor='middle'))
 

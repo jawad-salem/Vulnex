@@ -21,6 +21,7 @@ class ReportGenerateForm(forms.Form):
         help_text='Optional. Overrides the client / global default.',
         widget=forms.Select(attrs={'class': 'form-input'}),
     )
+    include_drafts = forms.BooleanField(required=False)
 
 
 class ReportTemplateForm(forms.ModelForm):

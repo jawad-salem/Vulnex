@@ -483,7 +483,7 @@ class AttackPathTests(TestCase):
             technique='Pass-the-Hash', mitre_attack_id='T1550',
         )
         from reports.generator import generate_report_pdf
-        pdf = generate_report_pdf(self.red_team, report_type='technical')
+        pdf = generate_report_pdf(self.red_team, report_type='technical', include_drafts=True)
         self.assertTrue(pdf.startswith(b'%PDF'))
         # The report should be larger than a no-attack-path baseline; this is a
         # smoke test that the section was emitted without raising.

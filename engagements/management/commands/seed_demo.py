@@ -538,6 +538,7 @@ class Command(BaseCommand):
             title=f'{engagement.name} — Full Report',
             report_type=Report.ReportType.FULL,
             generated_by=users['pentester'],
+            approved_only=True,
         )
         report.file.save(
             f'demo_{engagement.pk}.pdf',
