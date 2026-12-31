@@ -26,6 +26,7 @@ from .leads import CHECKS, create_finding, scan_leads
 from .models import DiscoveredHost, ReconScan, ScanPipeline, ScheduledScan
 from .parsers import parse_nmap_xml_to_hosts
 from .scope import ScopeViolation, validate_scan
+from .surface import SENSITIVE_PORTS
 from .services import expire_stale_jobs, merge_host
 from .tasks import run_pipeline, run_scan_async
 
@@ -118,14 +119,6 @@ class LocalSiteTests(SimpleTestCase):
                          {('cookie-without-secure', 'PHPSESSID'), ('cookie-without-httponly', 'PHPSESSID')})
         self.assertIn('untrusted-certificate', {key for key, _ in issues})
         self.assertNotIn('topsecret', result['response'])
-
-    def test_directory_scan_uses_https_and_ignores_the_catch_all_page(self):
-        result, = self.scan(scanners.bruteforce_dirs)
-        self.assertEqual({d['path']: d['issues'][0]['key'] for d in result['directories']},
-                         {'/.env': 'exposed-env', '/.git/HEAD': 'exposed-git'})
-        self.assertEqual(result['directories'][0]['url'], 'https://site.test/.env')
-        self.assertIn('DB_PASSWORD=[masked]', result['directories'][0]['response'])
-        self.assertNotIn('hunter2', str(result))
 
 
 class ScannerRuleTests(SimpleTestCase):
@@ -421,9 +414,38 @@ class LeadTests(TestCase):
         import re
         from pathlib import Path
         raised = set(re.findall(r"'key': '([a-z-]+)'", Path(scanners.__file__).read_text()))
-        raised |= {key for key, _ in scanners.EXPOSURE_SIGNATURES.values()} | {'directory-listing'}
-        self.assertEqual(raised, set(CHECKS))
+        raised |= {key for key, _ in SENSITIVE_PORTS.values()}
+        # Leads of the directory scan that was removed. Old scans can still use them.
+        retired = {key for key in CHECKS if key.startswith('exposed-') and key not in raised} | {'directory-listing'}
+        self.assertEqual(retired, {'exposed-git', 'exposed-env', 'exposed-htpasswd', 'exposed-phpinfo',
+                                   'exposed-server-status', 'directory-listing'})
+        self.assertEqual(raised | retired, set(CHECKS))
         self.assertTrue(all(check.severity in Finding.Severity.values for check in CHECKS.values()))
+
+    def test_an_open_database_port_becomes_a_finding(self):
+        with patch.object(scanners, '_validate_target', return_value=('d.test', '8.8.8.8')), \
+                patch.object(scanners, '_check_port', side_effect=lambda ip, port, hostname='': {
+                    'port': port, 'protocol': 'tcp', 'state': 'open', 'service': 'x'} if port in (443, 3306, 6379) else None):
+            rows = scanners.scan_ports('d.test')
+        scan = ReconScan.objects.create(engagement=self.eng, scan_type='port_scan', target='d.test', status='completed', parsed_results=rows)
+        lead, = scan_leads(scan)
+        self.assertEqual(lead['detail'], '3306/tcp MySQL, 6379/tcp Redis')
+        finding, _ = create_finding(actor=self.user, scan=scan, lead_id=lead['id'])
+        self.assertEqual((finding.port, finding.severity), (3306, 'medium'))
+        self.assertIn('Connect to `d.test`', finding.proof_of_concept)
+        self.assertIn(b'6379/tcp open', finding.evidence.get().file.read())
+
+    def test_old_directory_scans_open_but_cannot_run_again(self):
+        self.eng.roe_signed_off, self.eng.in_scope = True, 'site.test'
+        self.eng.save()
+        self.client.force_login(self.user)
+        self.assertNotContains(self.client.get(reverse('recon:scan_detail', args=[self.scan.pk])), 'Run again')
+        self.client.post(reverse('recon:start_scan', args=[self.eng.pk]), {'scan_type': 'dir_brute', 'target': 'site.test'})
+        self.assertEqual(self.eng.scans.count(), 1)
+        schedule = ScheduledScan.objects.create(engagement=self.eng, scan_type='dir_brute', target='site.test', is_active=False)
+        self.client.post(reverse('recon:toggle_scheduled', args=[self.eng.pk, schedule.pk]))
+        schedule.refresh_from_db()
+        self.assertFalse(schedule.is_active)
 
     def test_dns_lead_attaches_the_records(self):
         scan = ReconScan.objects.create(engagement=self.eng, scan_type='dns_enum', target='d.test', status='completed', parsed_results=[

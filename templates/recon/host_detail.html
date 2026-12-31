@@ -135,6 +135,9 @@
         <div class="card">
             <h2 class="card-title mb-3">Reported by others</h2>
             <p class="text-secondary text-sm mb-3">{% if host.is_unchecked %}No scan has reached this host yet. {% endif %}From {{ host.passive.sources|join:", " }}. Confirm it before you rely on it.</p>
+            {% if host.passive.network %}<p class="text-sm mb-2">Network {{ host.passive.network.name }}{% if host.passive.network.cdn %}. This is a shared front end, so the ports below are the provider's{% endif %}</p>{% endif %}
+            {% if host.passive.web.title %}<p class="text-sm mb-2">Page title {{ host.passive.web.title }}</p>{% endif %}
+            {% if host.passive.cert_until %}<p class="text-sm mb-2">Latest certificate ends {{ host.passive.cert_until }}</p>{% endif %}
             {% with report=host.passive.reported %}
             {% if report.ports %}<p class="text-sm mb-2">Ports <span class="text-mono text-break">{{ report.ports|join:", " }}</span></p>{% endif %}
             {% if report.software %}<p class="text-sm mb-2">Software <span class="text-mono text-break">{{ report.software|join:", " }}</span></p>{% endif %}

@@ -65,7 +65,8 @@ def merge_host(engagement, scan, result):
         # Someone else's report. It adds to the host and never replaces what a scan saw.
         host.passive = {
             'sources': sorted({*host.passive.get('sources', []), *result['sources']}),
-            'reported': result.get('reported') or host.passive.get('reported') or {},
+            **{key: result.get(key) or host.passive.get(key) or empty
+               for key, empty in (('reported', {}), ('network', {}), ('web', {}), ('cert_until', ''))},
             'seen_at': timezone.now().isoformat(),
         }
         host.ip_address = host.ip_address or result.get('ip') or None

@@ -6,7 +6,8 @@ STEP_LABELS = {
     'port_scan': 'Port Scan',
     'subdomain': 'Live Host Check',
     'tech_detect': 'Technology Detection',
-    'dir_brute': 'Directory Bruteforce',
+    'passive': 'Passive Recon',
+    'dir_brute': 'Directory Scan (removed)',
     'dns_enum': 'DNS Enumeration',
     'whois': 'WHOIS Lookup',
 }

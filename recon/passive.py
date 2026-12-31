@@ -8,7 +8,7 @@ unchecked until an active scan resolves them, and reported ports are kept apart
 from ports Vulnex saw itself.
 """
 import json
-import re
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -22,19 +22,15 @@ from urllib.parse import quote, urlencode, urlsplit
 from django.conf import settings
 
 from .scope import ScopeViolation, hostname
+from .surface import CDN_NETWORK, archive_kind, look_first, networks, services_in_use
 
 TIMEOUT = 25
 MAX_BYTES = 20 * 1024 * 1024
 MAX_NAMES = 2000
 MAX_ADDRESSES = 100
 MAX_URLS = 200
+MAX_RECORDS = 300
 ARCHIVE_ROWS = 20000
-# Archived addresses worth opening by hand: backups, dumps, keys, config, repositories.
-INTERESTING_URL = re.compile(
-    r'(/\.(git|svn|env|aws|ssh|htpasswd|DS_Store)(/|$|\.))'
-    r'|(\.(sql|bak|old|orig|swp|zip|rar|7z|tgz|gz|tar|log|conf|config|cfg|ini|ya?ml|pem|key|p12|pfx|jks|kdbx|sqlite3?|db|env)$)'
-    r'|(/(phpinfo|phpmyadmin|adminer|swagger|openapi|api-docs|graphql|actuator|jenkins|server-status)([/.]|$))', re.I)
-
 
 class SourceError(Exception):
     """A source could not answer. The message is shown to the user."""
@@ -87,7 +83,8 @@ def _json(url, headers=None):
         raise SourceError('The service sent an answer that could not be read.') from None
 
 
-# Each source yields {'name', 'ip', 'seen', 'url'}, with only 'name' required.
+# Each source yields {'name'} with any of 'ip', 'seen', 'url', 'cert_until', 'web'
+# and 'dns', a (type, value) pair.
 # What it yielded before an error is kept.
 
 def _crtsh(domain, key):
@@ -102,7 +99,7 @@ def _crtsh(domain, key):
         rows = _json(url)
     for row in rows:
         for name in [*str(row.get('name_value') or '').split('\n'), row.get('common_name')]:
-            yield {'name': name}
+            yield {'name': name, 'cert_until': str(row.get('not_after') or '')[:10]}
 
 
 def _certspotter(domain, key):
@@ -117,7 +114,7 @@ def _certspotter(domain, key):
             return
         for row in rows:
             for name in row.get('dns_names') or []:
-                yield {'name': name}
+                yield {'name': name, 'cert_until': str(row.get('not_after') or '')[:10]}
         after = rows[-1]['id']
 
 
@@ -130,6 +127,12 @@ def _dnsdumpster(domain, key):
             addresses = [item.get('ip') for item in row.get('ips') or []] or [None]
             for address in addresses:
                 yield {'name': row.get('host'), 'ip': address}
+            if kind == 'cname':
+                yield {'name': row.get('host'), 'dns': ('CNAME', row.get('target') or row.get('cname'))}
+            elif kind in ('mx', 'ns'):
+                yield {'name': domain, 'dns': (kind.upper(), row.get('host'))}
+    for value in data.get('txt') or []:
+        yield {'name': domain, 'dns': ('TXT', value)}
 
 
 def _hackertarget(domain, key):
@@ -152,7 +155,8 @@ def _otx(domain, key):
     for row in data.get('passive_dns') or []:
         is_address = row.get('record_type') in ('A', None)
         yield {'name': row.get('hostname'), 'ip': row.get('address') if is_address else None,
-               'seen': str(row.get('last') or '')[:10]}
+               'seen': str(row.get('last') or '')[:10],
+               'dns': ('CNAME', row.get('address')) if row.get('record_type') == 'CNAME' else None}
 
 
 def _securitytrails(domain, key):
@@ -167,7 +171,8 @@ def _shodan(domain, key):
         for row in data.get('data') or []:
             label = row.get('subdomain')
             yield {'name': f'{label}.{domain}' if label else domain,
-                   'ip': row.get('value') if row.get('type') == 'A' else None, 'seen': str(row.get('last_seen') or '')[:10]}
+                   'ip': row.get('value') if row.get('type') == 'A' else None, 'seen': str(row.get('last_seen') or '')[:10],
+                   'dns': (row.get('type'), row.get('value'))}
         for label in data.get('subdomains') or []:
             yield {'name': f'{label}.{domain}'}
         if not data.get('more'):
@@ -179,7 +184,8 @@ def _urlscan(domain, key):
                  {'api-key': key} if key else None)
     for row in data.get('results') or []:
         page, task = row.get('page') or {}, row.get('task') or {}
-        yield {'name': page.get('domain'), 'ip': page.get('ip'), 'seen': str(task.get('time') or '')[:10]}
+        yield {'name': page.get('domain'), 'ip': page.get('ip'), 'seen': str(task.get('time') or '')[:10],
+               'web': {'title': str(page.get('title') or '')[:200], 'server': str(page.get('server') or '')[:100]}}
         yield {'name': task.get('domain')}
 
 
@@ -208,7 +214,7 @@ def _wayback(domain, key):
         if not name:
             continue
         record = {'name': name}
-        if INTERESTING_URL.search(parts.path):
+        if archive_kind(parts.path):
             # Query strings can hold session tokens and personal data, so they are dropped.
             record['url'] = f'{parts.scheme}://{name}{parts.path}'[:1000]
         yield record
@@ -238,6 +244,10 @@ SOURCES = {
 }
 INTERNETDB = 'internetdb'
 INTERNETDB_NAME = 'Shodan InternetDB'
+CYMRU = 'cymru'
+CYMRU_NAME = 'Team Cymru'
+WHOIS = 'whois'
+WHOIS_NAME = 'Domain registry'
 
 
 def _key(source_id):
@@ -249,8 +259,7 @@ def source_overview():
     off = settings.PASSIVE_DISABLED_SOURCES
     enabled = {key: source for key, source in SOURCES.items() if key not in off}
     used = [source.name for key, source in enabled.items() if _key(key) or not source.needs_key]
-    if INTERNETDB not in off:
-        used.append(INTERNETDB_NAME)
+    used += [name for key, name in ((INTERNETDB, INTERNETDB_NAME), (CYMRU, CYMRU_NAME), (WHOIS, WHOIS_NAME)) if key not in off]
     return {'used': used, 'waiting': [source.name for key, source in enabled.items() if source.needs_key and not _key(key)]}
 
 
@@ -334,6 +343,56 @@ def _internetdb(addresses):
     return reports, status
 
 
+def _networks(addresses):
+    """Who announces each address, in one request. Returns ({ip: network}, status row)."""
+    status = {'type': 'SOURCE', 'value': CYMRU_NAME, 'status': 'ok', 'count': 0, 'detail': ''}
+    deadline, answer, found = time.monotonic() + TIMEOUT, b'', {}
+    try:
+        with socket.create_connection(('whois.cymru.com', 43), timeout=10) as connection:
+            connection.sendall('\r\n'.join(['begin', 'verbose', *addresses, 'end', '']).encode())
+            while len(answer) < 1024 * 1024 and time.monotonic() < deadline:
+                chunk = connection.recv(65536)
+                if not chunk:
+                    break
+                answer += chunk
+    except OSError:
+        return {}, {**status, 'status': 'failed', 'detail': 'The service did not answer.'}
+    for line in answer.decode('utf-8', 'replace').splitlines():
+        fields = [field.strip() for field in line.split('|')]
+        # AS | IP | BGP prefix | country | registry | allocated | AS name
+        if len(fields) >= 7 and fields[0].isdecimal() and fields[1] in addresses:
+            found[fields[1]] = {'asn': int(fields[0]), 'prefix': fields[2][:50], 'name': fields[6][:200],
+                                'cdn': bool(CDN_NETWORK.search(fields[6]))}
+    status['count'] = len(found)
+    if not found:
+        status.update(status='failed', detail='The service sent an answer that could not be read.')
+    return found, status
+
+
+def _registration(target):
+    """Returns (facts, status row). The registry is asked, never the target."""
+    from .scanners import lookup_whois
+    status = {'type': 'SOURCE', 'value': WHOIS_NAME, 'status': 'ok', 'count': 0, 'detail': ''}
+    facts = lookup_whois(target)[0]
+    if facts.get('note'):
+        return {}, {**status, 'status': 'failed', 'detail': facts['note']}
+    facts = {key: facts[key] for key in ('domain', 'registrar', 'organization', 'network', 'range', 'country',
+                                         'created', 'expires', 'nameservers') if facts.get(key)}
+    return facts, {**status, 'count': int(bool(facts))}
+
+
+def _dns_value(record):
+    """A clean (type, value) pair, or None."""
+    kind, value = record.get('dns') or (None, None)
+    if kind not in ('CNAME', 'MX', 'NS', 'TXT') or not isinstance(value, str):
+        return None
+    value = value.strip().strip('"')
+    if kind != 'TXT':
+        # Some services write an MX record as "10 mail.example.com".
+        value = value.split()[-1].lower().rstrip('.') if value.split() else ''
+    return (kind, value[:500]) if value else None
+
+
 def collect(target, *, policy=None, known=()):
     """Ask every enabled source about a domain, or InternetDB about an address."""
     off = settings.PASSIVE_DISABLED_SOURCES
@@ -343,12 +402,12 @@ def collect(target, *, policy=None, known=()):
     except ValueError:
         is_address = False
     known = {name.lower() for name in known}
-    hosts, urls, statuses = {}, {}, []
+    hosts, urls, statuses, dns_records = {}, {}, [], set()
     if is_address:
         address = _public_address(target, target, policy)
         if address is None:
             raise ValueError('Public services only know public addresses.')
-        hosts[target] = {'sources': set(), 'addresses': {address: ''}}
+        hosts[target] = {'sources': set(), 'addresses': {address: ''}, 'cert_until': '', 'web': {}}
     else:
         chosen = [source_id for source_id in SOURCES if source_id not in off]
         with ThreadPoolExecutor(max_workers=max(len(chosen), 1)) as executor:
@@ -360,15 +419,21 @@ def collect(target, *, policy=None, known=()):
                 if not name:
                     continue
                 names.add(name)
-                host = hosts.setdefault(name, {'sources': set(), 'addresses': {}})
+                host = hosts.setdefault(name, {'sources': set(), 'addresses': {}, 'cert_until': '', 'web': {}})
                 host['sources'].add(status['value'])
                 address = _public_address(record.get('ip'), name, None)
                 if address:
                     host['addresses'][address] = max(host['addresses'].get(address, ''), record.get('seen') or '')
+                host['cert_until'] = max(host['cert_until'], record.get('cert_until') or '')
+                if any((record.get('web') or {}).values()):
+                    host['web'] = host['web'] or record['web']
+                if dns := _dns_value(record):
+                    dns_records.add((name, *dns))
                 if record.get('url'):
-                    urls.setdefault(record['url'], name)
+                    urls.setdefault(record['url'], (name, archive_kind(urlsplit(record['url']).path)))
             status['count'] = len(names)
             statuses.append(status)
+    name_statuses = [status for status in statuses if status['status'] != 'skipped']
 
     def in_scope(name):
         if policy is None:
@@ -387,7 +452,8 @@ def collect(target, *, policy=None, known=()):
         if allowed:
             addresses = [address for address in addresses if _public_address(address, name, policy)]
         rows.append({'hostname': name, 'ip': addresses[0] if addresses else None, 'addresses': addresses[:10],
-                     'sources': sorted(host['sources']), 'in_scope': allowed, 'new': name not in known})
+                     'sources': sorted(host['sources']), 'in_scope': allowed, 'new': name not in known,
+                     'cert_until': host['cert_until'], 'web': host['web']})
     # When there are too many, keep what is in scope and what several sources agree on.
     rows.sort(key=lambda row: (not row['in_scope'], -len(row['sources']), row['hostname']))
     dropped = len(rows) - MAX_NAMES
@@ -403,17 +469,40 @@ def collect(target, *, policy=None, known=()):
                 if row['in_scope'] and row['ip'] in reports:
                     row['reported'] = reports[row['ip']]
                     if is_address:
-                        row['sources'] = [INTERNETDB_NAME]
+                        row['sources'].append(INTERNETDB_NAME)
+    if CYMRU not in off:
+        addresses = list(dict.fromkeys(row['ip'] for row in rows if row['in_scope'] and row['ip']))
+        if addresses:
+            found, status = _networks(addresses)
+            statuses.append(status)
+            for row in rows:
+                if row['in_scope'] and row['ip'] in found:
+                    row['network'] = found[row['ip']]
+                    if is_address:
+                        row['sources'].append(CYMRU_NAME)
+    registration = {}
+    if WHOIS not in off:
+        registration, status = _registration(target)
+        statuses.append(status)
     if is_address:
-        rows = [row for row in rows if row.get('reported')]
+        rows = [row for row in rows if row['sources']]
+        name_statuses = [status for status in statuses if status['status'] != 'skipped']
 
-    asked = [status for status in statuses if status['status'] != 'skipped']
+    asked = name_statuses
     if not asked:
         raise ValueError('No passive source is available for this target. Set an API key or enable a source.')
     if not rows and all(status['status'] == 'failed' for status in asked):
         raise ValueError('No source answered. ' + ' '.join(f'{status["value"]}: {status["detail"]}' for status in asked))
     if dropped > 0:
         rows.append({'note': f'{dropped} more names were left out. Scan a subdomain to narrow this down.'})
-    listed = [url for url, name in sorted(urls.items()) if in_scope(name)]
-    rows += [{'type': 'URL', 'hostname': urls[url], 'value': url} for url in listed[:MAX_URLS]]
+    hosts_only = [row for row in rows if row.get('hostname')]
+    rows += look_first(hosts_only, sorted(dns_records), urls, registration, target)
+    rows += networks(hosts_only) + services_in_use(sorted(dns_records))
+    if registration:
+        rows.append({'type': 'WHOIS', 'hostname': target, **registration})
+    rows += [{'type': 'DNS', 'hostname': name, 'record': kind, 'value': value}
+             for name, kind, value in sorted(dns_records)[:MAX_RECORDS]]
+    order = {'file': 0, 'admin': 1, 'api': 2}
+    listed = sorted((order[kind], url, name, kind) for url, (name, kind) in urls.items() if in_scope(name))
+    rows += [{'type': 'URL', 'hostname': name, 'value': url, 'kind': kind} for _, url, name, kind in listed[:MAX_URLS]]
     return rows + statuses

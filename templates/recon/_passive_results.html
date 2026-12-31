@@ -1,13 +1,38 @@
 <section class="card">
+    <h2 class="card-title mb-2">Look at these first</h2>
+    {% if passive_first %}
+    <p class="text-secondary text-sm mb-3">Nothing here is confirmed. It comes from what others have seen.</p>
+    <ul class="scan-leads">
+        {% for row in passive_first %}
+        <li>
+            <div class="scan-lead-text">
+                <div><span class="text-mono text-sm">{{ row.hostname }}</span></div>
+                {% for reason in row.reasons %}<div class="text-sm">{{ reason.value }}</div>
+                <div class="text-xs text-secondary mb-2">{{ reason.detail }}</div>{% endfor %}
+            </div>
+            {% if can_edit and row.check_ports %}
+            <form method="post" action="{% url 'recon:start_scan' engagement.pk %}">{% csrf_token %}
+                <input type="hidden" name="scan_type" value="port_scan"><input type="hidden" name="target" value="{{ row.hostname }}"><input type="hidden" name="ports" value="{{ row.check_ports }}">
+                <button type="submit" class="btn btn-sm">Check ports<span class="sr-only"> on {{ row.hostname }}</span></button></form>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-secondary text-sm">Nothing stands out in what the sources returned.</p>
+    {% endif %}
+</section>
+
+<section class="card">
     <div class="card-header">
-        <h2 class="card-title">Names found</h2>
+        <h2 class="card-title">Hosts</h2>
         {% if can_edit and passive_hosts %}
         <form method="post" action="{% url 'recon:start_scan' engagement.pk %}">{% csrf_token %}
             <input type="hidden" name="scan_type" value="subdomain"><input type="hidden" name="target" value="{{ scan.target }}">
             <button type="submit" class="btn btn-sm">Check which are live</button></form>
         {% endif %}
     </div>
-    <p class="text-secondary text-sm mb-3">Public services report these. Some may be gone. Names outside the scope are listed here but not added to the hosts.</p>
+    <p class="text-secondary text-sm mb-3">Some may be gone. Names outside the scope are listed here but not added to the hosts.</p>
     {% for note in passive_notes %}<p class="text-secondary text-sm mb-3">{{ note }}</p>{% endfor %}
     {% if passive_hosts %}
     <div class="table-wrap"><table class="op-table">
@@ -15,32 +40,89 @@
         <tbody>
         {% for row in passive_hosts %}
         <tr>
-            <td class="text-mono text-sm">{{ row.hostname }}
+            <td class="text-sm"><span class="text-mono">{{ row.hostname }}</span>
                 {% if not row.in_scope %}<span class="badge badge-info">Out of scope</span>{% elif row.new %}<span class="badge badge-low">New</span>{% endif %}
+                {% if row.web.title or row.web.server %}<div class="text-xs text-secondary">{{ row.web.title }}{% if row.web.title and row.web.server %}, {% endif %}{{ row.web.server }}</div>{% endif %}
+                {% if row.reported.ports %}<div class="text-xs text-secondary">Ports {{ row.reported.ports|join:", " }}{% if row.network.cdn %} on the shared {{ row.network.name|truncatechars:30 }} address{% endif %}</div>{% endif %}
+                {% if row.cert_until %}<div class="text-xs text-secondary">Latest certificate ends {{ row.cert_until }}</div>{% endif %}
             </td>
-            <td class="text-mono text-sm">{{ row.ip|default:"—" }}</td>
+            <td class="text-sm"><span class="text-mono">{{ row.ip|default:"—" }}</span>{% if row.network %}<div class="text-xs text-secondary">{{ row.network.name|truncatechars:40 }}</div>{% endif %}</td>
             <td class="text-sm text-secondary">{{ row.sources|join:", " }}</td>
         </tr>
-        {% if row.reported.ports or row.reported.cves %}
-        <tr><td colspan="3" class="text-sm text-secondary text-break">
-            {% if row.reported.ports %}<div>Shodan saw ports <span class="text-mono">{{ row.reported.ports|join:", " }}</span></div>{% endif %}
-            {% if row.reported.cves %}<div>Possible CVEs, guessed from version numbers: <span class="text-mono">{{ row.reported.cves|join:", " }}</span></div>{% endif %}
-        </td></tr>
-        {% endif %}
         {% endfor %}
         </tbody>
     </table></div>
     {% else %}
-    <p class="text-secondary text-sm">No source knows a name here.</p>
+    <p class="text-secondary text-sm">No source knows a host here.</p>
     {% endif %}
 </section>
+
+{% if passive_networks %}
+<section class="card">
+    <h2 class="card-title mb-2">Networks</h2>
+    <p class="text-secondary text-sm mb-3">Who runs the addresses. A hosting provider may have its own rules for testing.</p>
+    <div class="table-wrap"><table class="op-table">
+        <thead><tr><th>Network</th><th>Ranges</th><th>Hosts</th></tr></thead>
+        <tbody>
+        {% for row in passive_networks %}
+        <tr>
+            <td class="text-sm">{{ row.value }}<div class="text-xs text-secondary">AS{{ row.asn }}{% if row.cdn %}, shared front end that hides the real server{% endif %}</div></td>
+            <td class="text-mono text-sm">{{ row.prefixes|join:", " }}</td>
+            <td class="text-mono">{{ row.hosts }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+</section>
+{% endif %}
+
+{% if passive_services %}
+<section class="card">
+    <h2 class="card-title mb-2">Outside services in use</h2>
+    <p class="text-secondary text-sm mb-3">DNS records give these away. They show where accounts, mail and data live.</p>
+    <div class="table-wrap"><table class="op-table"><tbody>
+        {% for row in passive_services %}<tr><td class="text-sm">{{ row.value }}</td><td class="text-sm text-secondary">{{ row.detail }}</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+{% endif %}
+
 {% if passive_urls %}
 <section class="card">
     <h2 class="card-title mb-2">Archived addresses worth opening</h2>
-    <p class="text-secondary text-sm mb-3">The Wayback Machine has seen these files or tools. They may no longer exist.</p>
-    <ul class="scan-leads">{% for row in passive_urls %}<li><span class="scan-lead-text text-mono text-sm">{{ row.value }}</span></li>{% endfor %}</ul>
+    <p class="text-secondary text-sm mb-3">The Wayback Machine has seen these. They may no longer exist.</p>
+    <div class="table-wrap"><table class="op-table"><tbody>
+        {% for row in passive_urls %}<tr><td class="text-sm text-secondary">{% if row.kind == 'admin' %}Admin or login{% elif row.kind == 'api' %}API{% else %}Backup, config or key{% endif %}</td><td class="text-mono text-sm">{{ row.value }}</td></tr>{% endfor %}
+    </tbody></table></div>
 </section>
 {% endif %}
+
+{% if passive_records %}
+<section class="card">
+    <details>
+        <summary>DNS records seen by others ({{ passive_records|length }})</summary>
+        <div class="table-wrap"><table class="op-table"><tbody>
+            {% for row in passive_records %}<tr><td class="text-mono text-sm">{{ row.hostname }}</td><td class="text-sm">{{ row.record }}</td><td class="text-mono text-sm text-break">{{ row.value }}</td></tr>{% endfor %}
+        </tbody></table></div>
+    </details>
+</section>
+{% endif %}
+
+{% for row in passive_registration %}
+<section class="card">
+    <h2 class="card-title mb-3">Registration</h2>
+    <div class="detail-list">
+        {% if row.registrar %}<div class="detail-row"><span class="detail-label">Registrar</span><span>{{ row.registrar }}</span></div>{% endif %}
+        {% if row.organization %}<div class="detail-row"><span class="detail-label">Organization</span><span>{{ row.organization }}</span></div>{% endif %}
+        {% if row.network %}<div class="detail-row"><span class="detail-label">Network</span><span>{{ row.network }}</span></div>{% endif %}
+        {% if row.range %}<div class="detail-row"><span class="detail-label">Range</span><span class="text-mono">{{ row.range }}</span></div>{% endif %}
+        {% if row.country %}<div class="detail-row"><span class="detail-label">Country</span><span>{{ row.country }}</span></div>{% endif %}
+        {% if row.created %}<div class="detail-row"><span class="detail-label">Created</span><span>{{ row.created }}</span></div>{% endif %}
+        {% if row.expires %}<div class="detail-row"><span class="detail-label">Expires</span><span>{{ row.expires }}</span></div>{% endif %}
+        {% if row.nameservers %}<div class="detail-row"><span class="detail-label">Name servers</span><span class="text-mono text-sm text-break">{{ row.nameservers|join:", " }}</span></div>{% endif %}
+    </div>
+</section>
+{% endfor %}
+
 <section class="card">
     <h2 class="card-title mb-3">Sources</h2>
     <div class="table-wrap"><table class="op-table">

@@ -42,8 +42,7 @@ starts nothing new. A job no worker finished within an hour is marked failed.
 - Port scans check common TCP ports, or up to 1024 that you choose.
 - HTTPS probes connect to the address that was checked and name the site in the TLS
   handshake. A redirect to another host is recorded, never followed.
-- Pages that look like the site's answer for an unknown address are left out. The live
-  host check says when a wildcard DNS record answers for every name.
+- The live host check says when a wildcard DNS record answers for every name.
 
 - A running scanner uses its current policy snapshot. Changing scope does not
   cancel an already-running probe; subsequent dispatches recheck the current scope.
@@ -69,6 +68,8 @@ check that the client allows this. The target must be in scope like for any othe
 | urlscan.io | Optional, `URLSCAN_API_KEY` | `urlscan` |
 | Wayback Machine | None | `wayback` |
 | Shodan InternetDB | None | `internetdb` |
+| Team Cymru (network owner) | None | `cymru` |
+| Domain registry (WHOIS) | None | `whois` |
 | DNSDumpster | `DNSDUMPSTER_API_KEY` | `dnsdumpster` |
 | AlienVault OTX | `OTX_API_KEY` | `otx` |
 | SecurityTrails | `SECURITYTRAILS_API_KEY` | `securitytrails` |
@@ -78,22 +79,36 @@ check that the client allows this. The target must be in scope like for any othe
 Each service has its own limits and terms. Some free plans exclude commercial work, so
 check them before a paid engagement and disable what you may not use.
 
+The scan turns the answers into an external attack surface:
+
+- **Look at these first:** sensitive ports others saw open, DNS names that point to
+  services where an abandoned name can be claimed, an expiring domain, possible CVEs,
+  archived backup and configuration files, and names that suggest test or admin systems.
+  "Check ports" starts a port scan of just the reported ports, which can become a finding.
+- **Hosts:** last known address, network, page title, server and latest certificate.
+- **Networks:** who runs the addresses. Ports on a shared front end such as Cloudflare
+  belong to the provider and are not listed as something to look at.
+- **Outside services:** mail, identity and SaaS providers that DNS records give away.
+- **Archived addresses, DNS records and registration.**
+
+Page details come from urlscan.io. DNS records need a DNSDumpster, Shodan or OTX key, so
+without one the outside services and claimable names stay empty. DNS Enumeration reads the
+records directly, but the client's name server can see it.
+
 - Names in scope join the host list as "not checked". Names out of scope are only shown.
 - "Check which are live" (the Live Host Check scan) resolves the names already in the host
-  list. Vulnex does not guess subdomains from a word list.
-- Reported ports, software and CVEs stay separate from what a scan saw. The CVEs are
-  guesses from version numbers and never become findings by themselves.
+  list. Vulnex does not guess subdomains or web paths from word lists.
+- Reported data stays separate from what a scan saw. CVEs are guesses from version numbers
+  and never become findings by themselves.
 - Archived addresses are listed without their query string, which can hold tokens.
 - A source that fails or needs a key is shown as such. A scan where no source answered fails.
-- A scan keeps up to 2000 names. The Full Recon and Subdomain Deep Dive pipelines start
-  with passive recon and scan up to 100 live hosts.
+- A scan keeps up to 2000 names. The Full Recon pipeline scans up to 100 live hosts.
 
 ## From scan result to finding
 
-A finished scan lists what is worth checking, such as an exposed `.git` directory or a
+A finished scan lists what is worth checking, such as an open database port or a
 missing DMARC record. "Create finding" makes one draft with the response attached.
-Values from exposed `.env` and `.htpasswd` files, and cookies, are masked before they are
-stored. The draft still needs confirmation and review. The checks are in `recon/leads.py`.
+Cookie values are masked before they are stored. The draft still needs confirmation and review. The checks are in `recon/leads.py`.
 
 ## Verification and rollout
 

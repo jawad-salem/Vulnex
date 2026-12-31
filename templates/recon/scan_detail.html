@@ -23,7 +23,7 @@
     <div class="btn-group">
         {% if can_edit and scan.is_active %}
         <form method="post" action="{% url 'recon:scan_cancel' scan.pk %}">{% csrf_token %}<button type="submit" class="btn">Cancel scan</button></form>
-        {% elif can_edit %}
+        {% elif can_edit and can_rerun %}
         <form method="post" action="{% url 'recon:start_scan' engagement.pk %}">{% csrf_token %}
             <input type="hidden" name="scan_type" value="{{ scan.scan_type }}"><input type="hidden" name="target" value="{{ scan.target }}">
             {% if scan.options.ports %}<input type="hidden" name="ports" value="{{ scan.options.ports }}">{% endif %}

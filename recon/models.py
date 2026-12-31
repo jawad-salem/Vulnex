@@ -10,7 +10,8 @@ class ReconScan(models.Model):
         PORT_SCAN = 'port_scan', 'Port Scan'
         SUBDOMAIN = 'subdomain', 'Live Host Check'
         TECH_DETECT = 'tech_detect', 'Technology Detection'
-        DIR_BRUTE = 'dir_brute', 'Directory Bruteforce'
+        # No longer offered. Kept so that old scans still open.
+        DIR_BRUTE = 'dir_brute', 'Directory Scan (removed)'
         DNS_ENUM = 'dns_enum', 'DNS Enumeration'
         WHOIS = 'whois', 'WHOIS Lookup'
 
@@ -60,6 +61,8 @@ class ReconScan(models.Model):
     @property
     def result_count(self):
         """How many things were found: ports, paths, names or records."""
+        if self.scan_type == self.ScanType.PASSIVE:
+            return sum('sources' in row for row in self.parsed_results or [])
         total = 0
         for result in self.parsed_results if isinstance(self.parsed_results, list) else []:
             if 'ports' in result:
@@ -148,25 +151,20 @@ class ScanPipeline(models.Model):
         CANCELLED = 'cancelled', 'Cancelled'
 
     PIPELINE_PRESETS = {
+        'surface': {
+            'name': 'External Surface',
+            'steps': ['passive', 'dns_enum', 'subdomain'],
+            'description': 'Collect what public services know, read DNS records, then check which names are live. No ports are scanned',
+        },
         'full_recon': {
             'name': 'Full Recon',
-            'steps': ['passive', 'subdomain', 'port_scan', 'tech_detect', 'dir_brute'],
-            'description': 'Ask public services for known names, check which are live, then scan ports, detect technology and look for exposed paths on each',
-        },
-        'web_recon': {
-            'name': 'Web Recon',
-            'steps': ['tech_detect', 'dir_brute'],
-            'description': 'Detect technology, then look for exposed paths',
+            'steps': ['passive', 'subdomain', 'port_scan', 'tech_detect'],
+            'description': 'Collect what public services know, check which names are live, then scan ports and detect technology on each',
         },
         'network_recon': {
             'name': 'Network Recon',
             'steps': ['dns_enum', 'port_scan', 'whois'],
             'description': 'Read DNS records, scan ports, then look up the registration',
-        },
-        'subdomain_deep': {
-            'name': 'Subdomain Deep Dive',
-            'steps': ['passive', 'subdomain', 'port_scan', 'tech_detect'],
-            'description': 'Ask public services for known names, check which are live, then scan ports and detect technology on each',
         },
     }
 

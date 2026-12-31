@@ -23,6 +23,22 @@ class Check:
 
 
 CHECKS = {
+    'exposed-database': Check(
+        'Database service accepts outside connections', 'medium', 'CWE-668',
+        'A database port answers connections from outside its own network. Anyone who can reach it can try passwords, use known flaws, or read data if it needs no login.',
+        'Allow only the application servers to reach the port, and require authentication and encryption.'),
+    'exposed-remote-access': Check(
+        'Remote administration service accepts outside connections', 'medium', 'CWE-668',
+        'A Windows or remote desktop service answers connections from outside its own network. These services are common targets for password guessing and ransomware.',
+        'Put the service behind a VPN or gateway with multi-factor authentication and block the port at the firewall.'),
+    'exposed-control-api': Check(
+        'Container or cluster control port accepts outside connections', 'medium', 'CWE-668',
+        'A Docker, etcd or Kubernetes control port answers connections from outside its own network. Without a login, it can give full control of the servers behind it. Confirm whether it asks for one.',
+        'Allow only administration hosts to reach the port, and require client certificates.'),
+    'cleartext-service': Check(
+        'Service sends data without encryption', 'low', 'CWE-319',
+        'An FTP, Telnet or rsync port is open. These protocols normally send logins and data in clear text. Confirm that encryption is not in use.',
+        'Replace the service with SFTP, SSH or another encrypted protocol, then close the port.'),
     'plain-http': Check(
         'Site is available without encryption', 'medium', 'CWE-319',
         'The site answers over plain HTTP without sending visitors to HTTPS. Anyone on the network path can read or change the traffic.',
@@ -114,7 +130,7 @@ def scan_leads(scan):
                 leads.append({
                     'id': lead_id, 'key': issue['key'], 'title': check.title, 'severity': check.severity,
                     'detail': detail, 'url': url, 'host': row.get('hostname') or scan.target,
-                    'response': source.get('response') or '',
+                    'response': source.get('response') or '', 'port': issue.get('port'),
                 })
     order = {name: rank for rank, name in enumerate(Finding.Severity.values)}
     return sorted(leads, key=lambda lead: order[lead['severity']])
@@ -132,7 +148,15 @@ def _location(lead):
     from urllib.parse import urlsplit
     parts = urlsplit(lead['url'])
     port = {'https': 443, 'http': 80}.get(parts.scheme)
-    return parts.path[:Finding._meta.get_field('endpoint').max_length], port
+    return parts.path[:Finding._meta.get_field('endpoint').max_length], port or lead.get('port')
+
+
+def _how_to_confirm(lead):
+    if lead['url']:
+        return f'Request `{lead["url"]}` and check the response.'
+    if lead.get('port'):
+        return f'Connect to `{lead["host"]}` on {lead["detail"]} and check whether it asks for a login.'
+    return f'Look up the DNS records of `{lead["host"]}`.'
 
 
 def leads_with_status(scan):
@@ -165,7 +189,7 @@ def create_finding(*, actor, scan, lead_id):
         host=lead['host'], port=port, url=lead['url'], endpoint=endpoint,
         parameter=lead['detail'][:200] if lead['key'].startswith('cookie') else '',
         tool_source='Vulnex scan',
-        proof_of_concept=f'Request `{lead["url"]}` and check the response.' if lead['url'] else f'Look up the DNS records of `{lead["host"]}`.',
+        proof_of_concept=_how_to_confirm(lead),
     )
     lines = [f'{scan.get_scan_type_display()} of {scan.target}', f'Observed {observed}', f'Check: {check.title}']
     if lead['detail']:
@@ -175,6 +199,9 @@ def create_finding(*, actor, scan, lead_id):
     elif not lead['url']:
         lines += [''] + [f'{row["type"]:6} {row["hostname"]}  {row["value"]}'
                          for row in scan.parsed_results if row.get('type') not in (None, 'CHECK')]
+        for row in scan.parsed_results:
+            lines += [f'{port["port"]}/{port.get("protocol", "tcp")} {port.get("state", "open")} {port.get("service", "")} {port.get("product", "")}'.rstrip()
+                      for port in row.get('ports') or []]
     Evidence.objects.create(
         finding=finding, uploaded_by=actor, caption=f'Scan output, {observed}',
         request_response=f'GET {lead["url"]}\n\n{lead["response"]}' if lead['response'] else '',

@@ -19,6 +19,7 @@ import dns.resolver
 from django.conf import settings
 
 from .scope import ScopeViolation, current_scope
+from .surface import port_issues
 
 _ACTIVE_SCOPE = ContextVar("scan_scope", default=None)
 MAX_PORTS = 1024
@@ -38,23 +39,6 @@ COMMON_PORTS = {
     8443: 'https-alt', 8888: 'http-alt', 9000: 'http-alt', 9090: 'http-alt',
     9200: 'elasticsearch', 9443: 'https-alt', 10250: 'kubelet', 11211: 'memcached', 27017: 'mongodb',
 }
-
-# ── Common directories ──
-COMMON_DIRS = [
-    '/', '/robots.txt', '/sitemap.xml', '/.env', '/.git/HEAD',
-    '/admin/', '/login/', '/wp-admin/', '/wp-login.php',
-    '/administrator/', '/phpmyadmin/', '/cpanel/', '/webmail/',
-    '/.htaccess', '/.htpasswd', '/server-status', '/server-info',
-    '/api/', '/api/v1/', '/graphql', '/swagger/', '/docs/',
-    '/backup/', '/backups/', '/dump/', '/config/', '/conf/',
-    '/.well-known/security.txt', '/security.txt',
-    '/info.php', '/phpinfo.php', '/test/', '/debug/',
-    '/uploads/', '/upload/', '/files/', '/tmp/',
-    '/console/', '/shell/', '/cmd/', '/exec/',
-    '/wp-content/', '/wp-includes/', '/wp-json/',
-    '/.svn/', '/.git/', '/.hg/', '/.bzr/',
-    '/elmah.axd', '/trace.axd', '/web.config',
-]
 
 
 def _is_internal_ip(ip_str: str) -> bool:
@@ -289,6 +273,7 @@ def scan_ports(target: str, ports: str = '') -> list[dict]:
         'hostname': clean_target,
         'ip': ip,
         'ports': open_ports,
+        'issues': port_issues([port['port'] for port in open_ports]),
         'note': f'{len(open_ports)} open of {len(numbers)} TCP ports checked.',
     }]
 
@@ -638,86 +623,6 @@ def lookup_whois(target: str) -> list[dict]:
     return [info]
 
 
-# What a real hit looks like. A 200 alone proves nothing on sites that answer
-# every address with the same page.
-EXPOSURE_SIGNATURES = {
-    '/.git/HEAD': ('exposed-git', re.compile(rb'\A(ref: refs/|[0-9a-f]{40}\s*\Z)')),
-    '/.env': ('exposed-env', re.compile(rb'^[A-Z][A-Z0-9_]*\s*=', re.M)),
-    '/.htpasswd': ('exposed-htpasswd', re.compile(rb'^[^\s:<]+:(\$|\{SHA\})', re.M)),
-    '/phpinfo.php': ('exposed-phpinfo', re.compile(rb'<title>[^<]*phpinfo\(\)|PHP Version', re.I)),
-    '/info.php': ('exposed-phpinfo', re.compile(rb'<title>[^<]*phpinfo\(\)|PHP Version', re.I)),
-    '/server-status': ('exposed-server-status', re.compile(rb'Apache (Server )?Status', re.I)),
-}
-DIRECTORY_LISTING = re.compile(rb'<title>\s*(Index of /|Directory listing for /)', re.I)
-
-
-def _exposure(path: str, body: bytes) -> str:
-    key, signature = EXPOSURE_SIGNATURES.get(path, ('', None))
-    if signature and signature.search(body):
-        return key
-    return 'directory-listing' if DIRECTORY_LISTING.search(body) else ''
-
-
-def _looks_the_same(a, b) -> bool:
-    """Is this the page the site shows for an address that does not exist?"""
-    if a['status'] != b['status']:
-        return False
-    if a['status'] in (301, 302, 303, 307, 308):
-        return a['redirect'].replace(a['path'], '') == b['redirect'].replace(b['path'], '')
-    # Error pages often repeat the address, so allow a small difference.
-    return abs(a['size'] - b['size']) <= 32 + abs(len(a['path']) - len(b['path'])) * 4
-
-
-def bruteforce_dirs(target: str) -> list[dict]:
-    """Ask for well-known paths, over HTTPS if the site has it."""
-    host, ip = _validate_target(target)
-    site = _open_site(host, ip, True)
-    use_https = site is not None
-    if site is None:
-        site = _open_site(host, ip, False)
-    if site is None:
-        return [{'hostname': host, 'ip': ip, 'directories': [], 'note': 'No web server answered on port 443 or 80.'}]
-    base = f"{'https' if use_https else 'http'}://{host}"
-
-    def _probe(path):
-        try:
-            status, headers, body = _pinned_http_get(host, ip, path, use_https=use_https, timeout=6)
-        except (OSError, http.client.HTTPException, ValueError):
-            return None
-        return {'path': path, 'status': status, 'size': len(body), 'redirect': headers.get('Location') or '',
-                'headers': headers, 'body': body}
-
-    # Two unknown addresses, because some servers treat dot files differently.
-    missing = [probe for probe in map(_probe, (f'/vulnex-{secrets.token_hex(8)}', f'/.vulnex-{secrets.token_hex(8)}/'))
-               if probe]
-    found, hidden = [], 0
-    with ThreadPoolExecutor(max_workers=10) as executor:
-        for probe in executor.map(_probe, COMMON_DIRS):
-            if not probe or probe['status'] not in (200, 301, 302, 303, 307, 308, 401, 403):
-                continue
-            exposure = _exposure(probe['path'], probe['body']) if probe['status'] == 200 else ''
-            if not exposure and any(_looks_the_same(probe, known) for known in missing):
-                hidden += 1
-                continue
-            entry = {'path': probe['path'], 'url': base + probe['path'], 'status': probe['status'],
-                     'size': probe['size'], 'redirect': probe['redirect'][:500] or None}
-            if exposure:
-                body = probe['body'][:600]
-                if exposure in ('exposed-env', 'exposed-htpasswd'):
-                    # Prove the exposure without copying the secrets into Vulnex.
-                    body = re.sub(rb'([=:])[^\n]*', rb'\1[masked]', body)
-                entry['issues'] = [{'key': exposure}]
-                entry['response'] = _response_text(probe['status'], probe['headers'], body)
-            found.append(entry)
-    found.sort(key=lambda x: x['path'])
-    result = {'hostname': host, 'ip': ip, 'url': base, 'directories': found}
-    if hidden:
-        result['note'] = f'{hidden} paths gave the same answer as an address that does not exist and were left out.'
-    elif not found:
-        result['note'] = 'None of the known paths exist.'
-    return [result]
-
-
 # ── Main dispatcher ──
 def passive_recon(target: str, known=()) -> list[dict]:
     from .passive import collect
@@ -737,7 +642,6 @@ SCANNERS = {
     'tech_detect': detect_technologies,
     'dns_enum': enum_dns,
     'whois': lookup_whois,
-    'dir_brute': bruteforce_dirs,
 }
 
 

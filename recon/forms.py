@@ -1,7 +1,7 @@
 from django import forms
 from django.utils import timezone
 from .models import ReconScan, DiscoveredHost, ScheduledScan, ScanPipeline
-from .scanners import parse_ports
+from .scanners import SCANNERS, parse_ports
 from .services import _port_key
 
 
@@ -23,7 +23,7 @@ class ReconScanForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         scan_type = self.fields.get('scan_type')
         if scan_type is not None:
-            choices = list(scan_type.choices)
+            choices = [choice for choice in scan_type.choices if not choice[0] or choice[0] in SCANNERS]
             if choices and choices[0][0] in ('', None):
                 choices[0] = ('', 'Select a scan type…')
             else:
@@ -163,7 +163,7 @@ class ScheduledScanForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         scan_type = self.fields.get('scan_type')
         if scan_type is not None:
-            choices = list(scan_type.choices)
+            choices = [choice for choice in scan_type.choices if not choice[0] or choice[0] in SCANNERS]
             if choices and choices[0][0] in ('', None):
                 choices[0] = ('', 'Select a scan type…')
             else:

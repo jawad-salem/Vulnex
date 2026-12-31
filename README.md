@@ -128,10 +128,11 @@ scans. It is not an electronic client signature.
 
 #### Assets and recon
 
-Collect subdomains from certificate logs, DNSDumpster, Shodan, web archives and other
-public sources without touching the target. Then find live hosts, services, weak headers, exposed files and spoofable email domains,
-run pipelines, or import Nmap XML. A result can become a draft finding with the
-response attached as evidence. See [scanner scope rules and limits](docs/SCAN_SCOPE.md).
+Map a client's external attack surface without touching it: hosts, networks, reported
+services, archived files and outside providers, from certificate logs, DNSDumpster, Shodan,
+web archives and other public sources. Then check which hosts are live, scan ports, read
+headers and DNS, or import Nmap XML. A result can become a draft finding with its output
+attached as evidence. See [scanner scope rules and limits](docs/SCAN_SCOPE.md).
 
 ![Discovered assets and recon controls](docs/screenshots/04-recon.png)
 
@@ -304,6 +305,8 @@ updated requirements, apply migrations, collect production static files, and res
 web/Celery processes. Run `python manage.py check --deploy` against your deployment
 configuration. Development `runserver` with debug enabled normally serves source
 static files without `collectstatic`.
+
+The directory scan was removed. Its old results still open, and its schedules are paused.
 
 **This version changes who can do what:**
 

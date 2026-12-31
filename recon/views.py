@@ -14,6 +14,7 @@ from .forms import ReconScanForm, NmapImportForm, DiscoveredHostForm, ScheduledS
 from .parsers import parse_nmap_xml_to_hosts
 from .passive import source_overview
 from .leads import create_finding, leads_with_status
+from .scanners import SCANNERS
 from .scope import validate_scan, ScopeViolation
 from .services import cancel_job, expire_stale_jobs, merge_host
 from accounts.decorators import engagement_access, engagement_edit_required
@@ -154,14 +155,15 @@ def scan_detail(request, pk):
     if scan.scan_type == 'passive':
         context = {
             'passive_hosts': [row for row in results if row.get('hostname') and not row.get('type')],
-            'passive_urls': [row for row in results if row.get('type') == 'URL'],
-            'passive_sources': [row for row in results if row.get('type') == 'SOURCE'],
+            **{f'passive_{name}': [row for row in results if row.get('type') == kind] for name, kind in (
+                ('first', 'PRIORITY'), ('networks', 'NETWORK'), ('services', 'SERVICE'), ('records', 'DNS'),
+                ('urls', 'URL'), ('registration', 'WHOIS'), ('sources', 'SOURCE'))},
             'passive_notes': [row['note'] for row in results if row.get('note')],
         }
     else:
         context = {}
     return render(request, 'recon/scan_detail.html', {
-        **context, 'scan': scan, 'engagement': scan.engagement, 'leads': leads_with_status(scan),
+        **context, 'scan': scan, 'can_rerun': scan.scan_type in SCANNERS, 'engagement': scan.engagement, 'leads': leads_with_status(scan),
         'can_edit': scan.engagement.user_can_edit(request.user),
     })
 
@@ -292,6 +294,9 @@ def toggle_scheduled_scan(request, engagement_pk, pk):
     ss = get_object_or_404(ScheduledScan, pk=pk, engagement=engagement)
     if request.method == 'POST':
         if not ss.is_active:
+            if ss.scan_type not in SCANNERS:
+                messages.error(request, 'This scan type was removed. Delete the schedule.')
+                return redirect('recon:dashboard', engagement_pk=engagement_pk)
             try:
                 validate_scan(engagement.pk, ss.target)
             except ScopeViolation as exc:
