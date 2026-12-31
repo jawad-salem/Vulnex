@@ -27,6 +27,10 @@ Authorization: ApiKey vlnx_a1B2c3D4_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 curl -H "Authorization: ApiKey vlnx_a1B2c3D4_..." https://HOST/api/v1/engagements/
 ```
 
+Choose an expiry (90 days by default) and whether the key is read-only. A read-only key
+cannot change anything or reveal credentials. Keys are refused while their owner must
+enroll MFA and has not.
+
 Revoke a key at any time from the same page. The server keeps only a SHA-256
 hash and a short non-secret prefix; successful requests update `last_used_at`.
 
@@ -112,6 +116,7 @@ endpoints use the resource's UUID.
 | DELETE | `/api/v1/findings/{id}/`                 | Delete                        |
 | GET    | `/api/v1/findings/{id}/evidence/`        | List evidence                 |
 | POST   | `/api/v1/findings/{id}/evidence/`        | Upload evidence (multipart)   |
+| GET    | `/api/v1/findings/{id}/evidence/{n}/`    | Download one file; audited    |
 
 ### Hosts (read-only)
 

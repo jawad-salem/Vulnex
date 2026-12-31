@@ -36,6 +36,7 @@ services; read models for the workspace live in selectors.
 - `engagements/selectors.py`: scope, testing, review and retest work queues.
 - `vulns/services/workflow.py`: finding visibility and atomic review transitions.
 - `vulns/services/imports.py` and `merge.py`: import and merge operations.
+- `recon/services.py` and `leads.py`: job control, host records, and scan results that become findings.
 - `recon/services.py`: host-result merging used by views and Celery workers.
 
 This separation is incremental. Other mutations still live in views. See
@@ -66,9 +67,9 @@ membership-checked views. Migration `reports.0003` relocates existing report
 files; follow the upgrade instructions in the README.
 
 PDF generation uses ReportLab and runs synchronously. Each generation creates a
-Report row and a file. There is no explicit revision or publication model yet:
-existing reports are available to engagement members, and generated content may
-include draft findings. Protected storage is separate from publication policy.
+Report row and a file. Reports hold approved findings; a working draft can add the rest
+but cannot be published. `reports/evidence.py` draws evidence and its hash. A lead
+publishes each file for the client separately.
 
 ## Frontend
 
@@ -93,5 +94,5 @@ and gates tagged image releases. `vulnex.test_settings` provides a temporary
 SQLite database, disposable file directories, and a test-only vault key.
 
 The current Compose configuration is intended for local use. A production profile,
-shared cache, dedicated initialization job, background report generation and
+dedicated initialization job, background report generation and
 backup/restore verification remain follow-up work.

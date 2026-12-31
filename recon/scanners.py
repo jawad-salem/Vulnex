@@ -564,6 +564,8 @@ def enum_dns(target: str) -> list[dict]:
             results.append({'type': 'TXT', 'hostname': f'_dmarc.{target}', 'value': value[:1000]})
         if issues:
             results.append({'type': 'CHECK', 'hostname': target, 'value': 'Email spoofing protection', 'issues': issues})
+    if not results and None in records.values():
+        raise ValueError('The DNS server did not answer, so nothing is known about this name.')
     return results or [{'type': 'INFO', 'hostname': target, 'value': 'No DNS records resolved'}]
 
 

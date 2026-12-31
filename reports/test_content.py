@@ -184,7 +184,7 @@ class EvidenceApiTests(ReportBase):
         Finding.objects.filter(pk=finding.pk).update(review_state='approved')
         response = api.get(listed['download_url'])
         self.assertEqual(response.status_code, 200)
-        response.close()
+        b''.join(response.streaming_content)
         api.force_authenticate(self.lead)
         evidence.file.storage.delete(evidence.file.name)
         self.assertEqual(api.get(listed['download_url']).status_code, 404)

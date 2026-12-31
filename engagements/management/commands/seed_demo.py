@@ -27,13 +27,13 @@ DEMO_ENGAGEMENTS = [
     'Acme Corp — Red Team Adversary Simulation',
 ]
 
-# 1×1 transparent PNG. Used as the placeholder image for demo evidence so the
-# evidence list/detail page is populated without bundling a real screenshot.
-PLACEHOLDER_PNG = bytes.fromhex(
-    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4'
-    '890000000d49444154789c63000000050001a5f6450c0000000049454e44ae42'
-    '6082'
-)
+def demo_transcript(finding):
+    """Made-up traffic, so the evidence tab and the report have something to show."""
+    return (
+        f'Demo data, not a real capture\n\n{finding.http_method or "GET"} {finding.url or finding.endpoint or "/"} HTTP/1.1\n'
+        f'Host: {finding.host}\n\nHTTP/1.1 200 OK\nContent-Type: application/json\n\n{{"demo": true}}\n'
+    ).encode()
+
 
 USERS = [
     # username, role, first, last, password
@@ -399,12 +399,12 @@ class Command(BaseCommand):
                 state = f.review_state
                 ev = Evidence(
                     finding=f,
-                    caption='Request/response capture (placeholder)',
+                    caption='Request and response',
                     uploaded_by=users['pentester'],
                 )
                 ev.file.save(
-                    f'demo_{f.pk}.png',
-                    ContentFile(PLACEHOLDER_PNG),
+                    f'demo_{f.pk}.txt',
+                    ContentFile(demo_transcript(f)),
                     save=True,
                 )
                 # Evidence returns a finding to draft. The demo reviewer has seen it.

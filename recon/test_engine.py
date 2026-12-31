@@ -175,6 +175,11 @@ class ScannerRuleTests(SimpleTestCase):
         self.assertEqual(self.dns_issues({**mail, ('example.com', 'TXT'): ['v=spf1 -all'],
                                           ('_dmarc.example.com', 'TXT'): ['v=DMARC1; p=none']}), ['dmarc-not-enforced'])
 
+    def test_a_dns_outage_is_not_reported_as_no_records(self):
+        with patch.object(scanners.socket, 'getaddrinfo', side_effect=socket.gaierror), \
+                patch.object(scanners, '_dns_records', return_value=None), self.assertRaisesRegex(ValueError, 'did not answer'):
+            scanners.enum_dns('example.com')
+
     def test_whois_climbs_to_the_registered_domain(self):
         def query(server, name):
             if server == 'whois.iana.org':

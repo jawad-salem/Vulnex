@@ -19,7 +19,8 @@ It is not an exhaustive security audit or a production deployment certification.
 | Test reliability | Random Fernet keys starting with a hyphen could be parsed as CLI flags. | Rotation tests and command examples use --option=value syntax. |
 
 Publication is approval of a specific PDF artifact, not a guarantee that its
-source findings were individually approved. The UI tells the lead to inspect
+source findings were individually approved (since December 2026 it is: only approved-only reports
+can be published). The UI tells the lead to inspect
 that file, which can contain drafts and internal context. Existing reports become
 internal after migration; no old report is silently published. Withdrawal cannot
 recall an already downloaded copy.
@@ -35,8 +36,8 @@ closed it again. Its scope guidance uses readable theme colors.
 
 See [scanner scope](SCAN_SCOPE.md) for matching rules and limits. This is not an
 egress firewall: changes do not cancel an already-running probe, and prose RoE
-restrictions and engagement time windows are not automatically interpreted.
-Existing private/reserved-IP restrictions on active probes remain in place.
+restrictions are not automatically interpreted. Engagement dates have been enforced
+since December 2026.
 
 ## Outstanding gaps, ordered by impact
 
@@ -50,18 +51,15 @@ Existing private/reserved-IP restrictions on active probes remain in place.
 3. **Report revision provenance (medium):** publication is now gated, but reports
    need source revision IDs, version lineage and content hashes to explain what
    changed between published artifacts. Generation remains synchronous.
-4. **Testing coverage semantics (medium):** methodology dashboard counts the
-   library while engagement overview counts applied checklist records, and N/A
-   is treated differently. Separate catalog browsing from applied coverage and
-   link completed tests to findings/evidence.
+4. **Testing coverage (low):** the methodology page and the overview now both count N/A
+   as decided. Completed tests still cannot be linked to findings or evidence.
 5. **Red-team objective outcomes (medium):** connectivity proves a diagram has
    a route, not an objective was achieved. Add per-objective observed outcome,
    evidence, timestamps and detection/response observations; path publication
    remains separate future work.
 6. **Concurrent editing and operations (medium):** add revision-conflict handling
-   for stale editor submissions, cross-process rate limiting, scan retry/cancel
-   semantics and deployment/restore verification. SQLite tests cannot prove
-   PostgreSQL row-lock behavior under concurrent transactions.
+   for stale editor submissions, and verify deployment and restore. SQLite tests cannot
+   prove PostgreSQL row-lock behavior under concurrent transactions.
 
 ## Validation and rollout
 

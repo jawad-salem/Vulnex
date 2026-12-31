@@ -103,7 +103,7 @@ class WorkspaceBrowserChecks(StaticLiveServerTestCase):
         return [('dashboard', reverse('dashboard:home')), ('engagement', reverse('engagements:detail', args=[self.eng.pk])),
                 ('finding', reverse('vulns:detail', args=[self.finding.pk])), ('finding-form', reverse('vulns:create', args=[self.eng.pk])),
                 ('findings', reverse('vulns:list', args=[self.eng.pk])), ('reports', reverse('reports:dashboard', args=[self.eng.pk])),
-                ('recon', reverse('recon:dashboard', args=[self.eng.pk])), ('testing', reverse('methodology:dashboard', args=[self.eng.pk])), ('red-team', reverse('engagements:detail', args=[self.red_team.pk])), ('attack-paths', reverse('engagements:attack_path_list', args=[self.red_team.pk])), ('attack-path', reverse('engagements:attack_path_detail', args=[self.red_team.pk, self.attack_path.pk]))]
+                ('recon', reverse('recon:dashboard', args=[self.eng.pk])), ('import', reverse('vulns:import', args=[self.eng.pk])), ('testing', reverse('methodology:dashboard', args=[self.eng.pk])), ('red-team', reverse('engagements:detail', args=[self.red_team.pk])), ('attack-paths', reverse('engagements:attack_path_list', args=[self.red_team.pk])), ('attack-path', reverse('engagements:attack_path_detail', args=[self.red_team.pk, self.attack_path.pk]))]
 
     def test_workspace(self):
         output = ROOT / 'artifacts/ui'
@@ -204,7 +204,7 @@ class WorkspaceBrowserChecks(StaticLiveServerTestCase):
             expect(page.get_by_text('Published to client', exact=True)).to_be_visible()
             page.locator('.report-publication summary').click()
             page.get_by_role('button', name='Withdraw client access', exact=True).click()
-            expect(page.get_by_text('Internal draft', exact=True)).to_be_visible()
+            expect(page.get_by_text('Not published', exact=True)).to_be_visible()
             # Extracted editor scripts still calculate CVSS and render Markdown.
             page.goto(self.live_server_url + reverse('vulns:create', args=[self.eng.pk]), wait_until='networkidle')
             page.locator('#cvssVectorPaste').fill('CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H')

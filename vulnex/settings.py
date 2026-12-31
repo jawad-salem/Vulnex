@@ -223,6 +223,12 @@ CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
 
+# Rate limits count in the cache. Without a shared one, every web worker counts
+# for itself and the real limit is several times higher.
+CACHE_URL = os.environ.get('CACHE_URL', '')
+if CACHE_URL:
+    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': CACHE_URL}}
+
 # Internal pentests: let scans reach 10/8, 172.16/12 and 192.168/16 addresses that
 # an engagement lists by IP or CIDR. Off by default, because it lets engagement
 # leads probe the network this server is on, including its own database.

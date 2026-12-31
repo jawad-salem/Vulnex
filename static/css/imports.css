@@ -30,3 +30,5 @@
 .import-guide li { margin-bottom:8px; }
 .checkbox-row { display:flex; align-items:center; gap:10px; }
 .checkbox-row label { margin:0; }
+/* Here, not in responsive.css: this file loads later and would win. */
+@media (max-width: 900px) { .import-layout { grid-template-columns: minmax(0, 1fr); } }

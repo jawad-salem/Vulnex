@@ -1,4 +1,28 @@
-# Security review - 2026-10-29
+# Security review
+
+## 2026-12-31 follow-up
+
+A second source review of accounts, scanning, imports and reports. Each fix has a
+regression test. No external target was scanned and no deployed service was tested.
+
+| Priority | Finding | Fix |
+| --- | --- | --- |
+| High | Users could change their own email address. Setting it to an invited address let anyone claim that invitation, including a lead role. | Only administrators change addresses. Invitations match one active account, ignore case, are single use and expire. |
+| High | MFA was required by global role only. Someone with the client role who was invited as a lead worked without it. | Engagement roles count too, in the browser, JWT and API keys. |
+| Medium | The host lookup API and unfinished attack paths were readable by clients. | Clients are refused; a path stays internal until a lead shares it. |
+| Medium | Search used the global role, not the role on each engagement. | Search follows the same visibility rules as the lists. |
+| Medium | Private address checks missed ranges such as 100.64.0.0/10, where some clouds keep metadata. | Only globally routable unicast addresses are allowed. |
+| Medium | Reports could state unapproved findings as fact, and a published red-team report could show paths kept from the client. | Approved findings and shared paths only. Working drafts are marked and cannot be published. |
+| Medium | A looped attack path made report generation run forever. A gzip Nmap file could unpack without limit. | Both are bounded. |
+| Low | Reviewers could upload evidence. Deleting a finding left no audit entry, and deleted evidence stayed on disk. | Permission checked, deletions recorded, files removed with their record. |
+| Low | `X-Forwarded-For` could not be trusted safely behind a proxy. | `TRUSTED_PROXY_COUNT`; ignored by default. |
+| Hardening | API keys had no expiry or read-only choice. | Keys expire after 90 days by default and can be read-only. |
+| Hardening | A changed evidence file could not be noticed. | SHA-256 is stored on upload, checked on display, and printed in the report. A changed file is not shown there. Hashes of older files were taken during the upgrade. |
+
+The hash shows an accidental or casual change. Someone who can write to both the
+database and the files can still replace both.
+
+## 2026-10-29
 
 Source review covered web/API authentication, role and engagement boundaries,
 client linkage, evidence/report access, Markdown/PDF rendering, scanner dispatch,
@@ -45,11 +69,9 @@ release; refresh production static files with `collectstatic --noinput`.
   deployment uses transactional row-lock support for concurrent OTP requests.
 - Refresh tokens rotate but are not individually blacklisted. Password changes
   invalidate access and refresh tokens; API keys must be revoked separately.
-- Configure reverse-proxy upload limits/timeouts and a shared throttle cache for
-  multiple workers. Form size limits do not prevent large bodies reaching the server.
-- Existing scanner restrictions on private IPs and scope snapshot behavior remain.
-- Evidence-aware immutable approvals, retest history and report provenance remain
-  tracked in LOGIC_REVIEW.md.
+- Configure reverse-proxy upload limits/timeouts. Set `CACHE_URL` when several web
+  workers run, so that they share rate limits. Form size limits do not prevent large bodies reaching the server.
+- Immutable approved revisions remain tracked in LOGIC_REVIEW.md.
 - Spreadsheet sanitization changes dangerous CSV cells into text; spreadsheet
   re-saving may reinterpret them. Use JSON for lossless programmatic exports.
 - HTTPS/proxy trust, backups, secret rotation and production infrastructure were

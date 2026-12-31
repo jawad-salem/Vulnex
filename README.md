@@ -128,8 +128,9 @@ scans. It is not an electronic client signature.
 
 #### Assets and recon
 
-Discover hosts and services, launch supported scans, build pipelines, schedule
-jobs, or import Nmap XML. See [scanner scope rules and limits](docs/SCAN_SCOPE.md).
+Find hosts, services, weak headers, exposed files and spoofable email domains,
+run pipelines, or import Nmap XML. A result can become a draft finding with the
+response attached as evidence. See [scanner scope rules and limits](docs/SCAN_SCOPE.md).
 
 ![Discovered assets and recon controls](docs/screenshots/04-recon.png)
 
@@ -170,7 +171,9 @@ identifiers. Graph connectivity does not mean an objective was achieved.
 
 #### Reports
 
-Generate technical or executive PDFs. Reports remain internal until a lead/admin
+Generate full, technical or executive PDFs from approved findings, with their
+evidence, file hashes, retest history and a remediation plan. A working draft with
+unapproved findings is marked on every page and cannot be published. Reports remain internal until a lead/admin
 reviews and publishes the individual artifact. Withdrawal blocks future client
 access; it cannot recall downloaded files.
 
@@ -223,6 +226,9 @@ Celery broker, tasks run eagerly; use Redis and Celery workers for background jo
 | `VAULT_MASTER_KEY` | Dedicated Fernet key, required outside debug mode. Preserve it with encrypted-data backups. |
 | `SITE_URL` | Public base URL used in invitation links. |
 | `CELERY_BROKER_URL` | Redis broker for asynchronous scans and schedules. |
+| `CACHE_URL` | Redis address for rate limits shared by all web workers; Compose sets it. |
+| `TRUSTED_PROXY_COUNT` | Reverse proxies in front of Vulnex; defaults to 0, which ignores `X-Forwarded-For`. |
+| `SCAN_ALLOW_PRIVATE_TARGETS` | Lets scans reach private addresses listed in scope, for internal tests; defaults to false. |
 | `SEED_DEMO` | Docker demo seeding; use `0` for a clean install. |
 | `DJANGO_BOOTSTRAP_PASSWORD` | Docker administrator bootstrap; leave blank to create an account manually. |
 
@@ -256,6 +262,9 @@ Django templates and vanilla JavaScript provide the UI. Domain apps cover accoun
 engagements, findings, recon, methodology, reports, and credentials. Docker combines
 Gunicorn, PostgreSQL, Redis, and Celery. There is no SPA build step.
 
+Nuclei, Nikto, Burp, Nessus, ZAP, Semgrep, SARIF and CSV files can be imported in the
+browser, or [from CI with one request](docs/API.md#import-scanner-output-from-ci).
+
 API endpoints live under `/api/v1/`; interactive documentation is at `/api/docs/`
 and the schema at `/api/schema/`, with access controls. Scripts can use revocable
 API keys; the database stores a key hash and identification prefix. JWT login
@@ -270,14 +279,15 @@ requires `otp_code` when MFA is enrolled. Password changes invalidate JWTs.
 
 - One deployment has no organization-level tenant boundary above engagement membership.
 - Built-in scans accept individual hostnames/IPv4 addresses. URL/path/port-limited,
-  IPv6, and batch CIDR scans are unsupported. Private-IP restrictions remain;
-  changing scope does not cancel an already-running probe.
-- RoE prose and engagement time windows are not automatically interpreted as scan policy.
+  IPv6, and batch CIDR scans are unsupported. Scans stop outside the engagement dates,
+  but hours, weekdays and other RoE prose are not enforced.
+- The built-in scans cover a first look. Use Nmap, Nuclei or Burp for depth and import the results.
+- PDF text uses the standard fonts, so Arabic, Chinese and other non-Latin scripts do not render.
 - Attack paths document a narrative; they do not provide AD enumeration, C2, or live operations.
 - The retest history is append-only in the application, not tamper-proof storage: a database
   administrator can still change it, and deleting a finding deletes its history.
 - Approval is withdrawn when content changes, but earlier approved versions are not kept.
-  Report provenance and version lineage remain future work.
+  Version lineage remains future work.
 - Findings imported before migration `vulns.0013` may have lost the severity their source
   stated. The original value was not stored, so re-import or re-rate them.
 - External issue sync, notifications, DOCX export, and richer methodology/evidence
@@ -291,6 +301,17 @@ updated requirements, apply migrations, collect production static files, and res
 web/Celery processes. Run `python manage.py check --deploy` against your deployment
 configuration. Development `runserver` with debug enabled normally serves source
 static files without `collectstatic`.
+
+**This version changes who can do what:**
+
+- Only administrators can change an email address. Before, anyone could set theirs to an
+  invited address and take over the invitation. Check the addresses that exist now.
+- API keys stop working while their owner must enroll MFA and has not.
+- Staff invited to one engagement must use MFA, whatever their global role.
+- Clients no longer see an attack path until a lead shares it. Existing paths start unshared.
+- Reviewers can no longer upload evidence.
+- Reports leave out unapproved findings unless you ask for a working draft.
+- Scans are refused outside the engagement's start and end dates.
 
 Migration `vulns.0014` copies each existing retest into the new history as its first entry.
 
