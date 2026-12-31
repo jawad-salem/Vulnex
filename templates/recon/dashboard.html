@@ -27,13 +27,17 @@
     <div><dt>Hosts</dt><dd>{{ recon_stats.hosts }}</dd></div>
     <div><dt>Open ports</dt><dd>{{ recon_stats.open_ports }}</dd></div>
     <div><dt>Services</dt><dd>{{ recon_stats.services }}</dd></div>
+    {% if recon_stats.unchecked %}<div><dt>Not checked yet</dt><dd>{{ recon_stats.unchecked }}</dd></div>{% endif %}
     <div><dt>Scans run</dt><dd>{{ recon_stats.scans_run }}</dd></div>
     <div><dt>Running now</dt><dd>{{ recon_stats.running }}</dd></div>
 </dl>
 
 <!-- Collapsible "New scan" panel (revealed by the New scan button) -->
 <div class="newscan-panel" id="newscanPanel" hidden>
-    <p class="scan-scope-help">Scans require confirmed scope. Use one hostname or IPv4 address. Hosts must be explicitly in scope; use *.example.com to include subdomains. Exclusions take precedence, and nothing runs outside the engagement dates. URL-only or port-limited scope cannot authorize these host-wide scanners. <a href="{% url 'engagements:detail' engagement.pk %}#scope">Review scope</a></p>
+    <div class="scan-scope-help">
+    <p>Scans require confirmed scope. Use one hostname or IPv4 address. Hosts must be explicitly in scope; use *.example.com to include subdomains. Exclusions take precedence, and nothing runs outside the engagement dates. URL-only or port-limited scope cannot authorize these host-wide scanners. <a href="{% url 'engagements:detail' engagement.pk %}#scope">Review scope</a></p>
+    <p class="mt-2">Passive recon sends nothing to the target. {% if passive_sources.used %}It asks these services, which then know the domain name: {{ passive_sources.used|join:", " }}.{% endif %}{% if passive_sources.waiting %} Set an API key on the server to also use {{ passive_sources.waiting|join:", " }}.{% endif %}</p>
+    </div>
     <div class="grid-2">
         <div class="card">
             <h2 class="card-title mb-4">Single scan</h2>
@@ -76,7 +80,7 @@
                 {% for host in hosts %}
                 <tr class="row-link" data-href="{% url 'recon:host_detail' engagement.pk host.pk %}">
                     <td class="text-mono" style="color:var(--accent-light)">{{ host.ip_address|default:"—" }}</td>
-                    <td class="text-mono text-sm">{{ host.hostname }}</td>
+                    <td class="text-mono text-sm">{{ host.hostname }}{% if host.is_unchecked %} <span class="recon-more">not checked</span>{% endif %}</td>
                     <td>
                         <div class="recon-ports">
                             {% for p in host.ports|slice:":6" %}<span class="recon-port">{% if p.port %}{{ p.port }}{% else %}{{ p }}{% endif %}</span>{% endfor %}
@@ -94,7 +98,7 @@
                 </tbody>
             </table></div>
             {% else %}
-            <div class="empty-state compact"><p class="text-secondary text-sm">No hosts discovered yet. Run a scan or import an Nmap file.</p></div>
+            <div class="empty-state compact"><p class="text-secondary text-sm">No hosts discovered yet. Start with passive recon, or import an Nmap file.</p></div>
             {% endif %}
         </div>
     </div>

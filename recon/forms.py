@@ -1,4 +1,5 @@
 from django import forms
+from django.utils import timezone
 from .models import ReconScan, DiscoveredHost, ScheduledScan, ScanPipeline
 from .scanners import parse_ports
 from .services import _port_key
@@ -135,6 +136,9 @@ class DiscoveredHostForm(forms.ModelForm):
     def save(self, commit=True):
         instance = super().save(commit=False)
         instance.ports = self.cleaned_data['ports']
+        if 'ip_address' in self.changed_data and instance.ip_address:
+            # A person looked this up, so a scan must not treat it as a guess.
+            instance.verified_at = timezone.now()
 
         # Parse technologies from text
         techs_raw = self.cleaned_data.get('techs_text', '')

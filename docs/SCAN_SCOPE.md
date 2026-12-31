@@ -55,6 +55,38 @@ starts nothing new. A job no worker finished within an hour is marked failed.
 - Hours, weekdays and other prose in the rules of engagement are not enforced.
 - URL/path/port-limited scans, IPv6 targets and batch CIDR scans are unsupported.
 
+## Passive recon
+
+Passive recon asks public services what they already know about a domain. Vulnex sends
+nothing to the target, not even a DNS lookup. The services do learn the domain name, so
+check that the client allows this. The target must be in scope like for any other scan.
+
+| Source | Key | `PASSIVE_DISABLED_SOURCES` name |
+| --- | --- | --- |
+| crt.sh | None | `crtsh` |
+| Cert Spotter | Optional, `CERTSPOTTER_API_KEY` | `certspotter` |
+| HackerTarget | Optional, `HACKERTARGET_API_KEY` | `hackertarget` |
+| urlscan.io | Optional, `URLSCAN_API_KEY` | `urlscan` |
+| Wayback Machine | None | `wayback` |
+| Shodan InternetDB | None | `internetdb` |
+| DNSDumpster | `DNSDUMPSTER_API_KEY` | `dnsdumpster` |
+| AlienVault OTX | `OTX_API_KEY` | `otx` |
+| SecurityTrails | `SECURITYTRAILS_API_KEY` | `securitytrails` |
+| Shodan | `SHODAN_API_KEY` | `shodan` |
+| VirusTotal | `VIRUSTOTAL_API_KEY` | `virustotal` |
+
+Each service has its own limits and terms. Some free plans exclude commercial work, so
+check them before a paid engagement and disable what you may not use.
+
+- Names in scope join the host list as "not checked". Names out of scope are only shown.
+- "Check which are live" resolves the known names together with a list of common ones.
+- Reported ports, software and CVEs stay separate from what a scan saw. The CVEs are
+  guesses from version numbers and never become findings by themselves.
+- Archived addresses are listed without their query string, which can hold tokens.
+- A source that fails or needs a key is shown as such. A scan where no source answered fails.
+- A scan keeps up to 2000 names. The Full Recon and Subdomain Deep Dive pipelines start
+  with passive recon and scan up to 100 live hosts.
+
 ## From scan result to finding
 
 A finished scan lists what is worth checking, such as an exposed `.git` directory or a
@@ -72,7 +104,7 @@ Run with the project's virtual environment:
 .\myvenv\Scripts\python.exe -B manage.py makemigrations --check --dry-run --settings=vulnex.test_settings
 ```
 
-Tests use disposable data and a local test server; no real targets are scanned.
+Tests use disposable data and a local test server; no real targets are scanned and no outside service is asked.
 
 Restart Django and all Celery workers to load the new execution policy. Restart
 Celery Beat if running it as part of the deployment restart. For Docker Compose,

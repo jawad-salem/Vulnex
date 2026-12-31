@@ -8,6 +8,7 @@ from django.utils import timezone
 from .scope import ScopeViolation, current_scope
 
 logger = logging.getLogger(__name__)
+MAX_PIPELINE_HOSTS = 100
 
 
 def execute_scan(scan):
@@ -103,6 +104,10 @@ def run_pipeline(pipeline_id):
                     permitted.append(policy.check(candidate))
                 except ScopeViolation as exc:
                     blocked.append({'target': candidate, 'reason': str(exc)})
+            if len(permitted) > MAX_PIPELINE_HOSTS:
+                blocked.append({'target': f'{len(permitted) - MAX_PIPELINE_HOSTS} more hosts',
+                                'reason': f'A pipeline scans up to {MAX_PIPELINE_HOSTS} hosts. Start scans for the others yourself.'})
+                permitted = permitted[:MAX_PIPELINE_HOSTS]
             summary[step] = {'count': 0, 'targets_scanned': 0, 'blocked': blocked, 'failed': 0}
             for target in permitted:
                 # Also saves progress, and stops here when someone cancelled.

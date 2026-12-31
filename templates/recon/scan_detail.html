@@ -83,6 +83,9 @@
         </section>
         {% endif %}
         <!-- Parsed results -->
+        {% if scan.scan_type == 'passive' and scan.parsed_results %}
+        {% include "recon/_passive_results.html" %}
+        {% else %}
         <div class="card">
             <h2 class="card-title mb-4">Results</h2>
             {% if scan.parsed_results %}
@@ -205,6 +208,7 @@
             <p class="text-secondary text-sm">No results.</p>
             {% endif %}
         </div>
+        {% endif %}
     </div>
 
     <div>

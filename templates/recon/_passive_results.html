@@ -1,0 +1,58 @@
+<section class="card">
+    <div class="card-header">
+        <h2 class="card-title">Names found</h2>
+        {% if can_edit and passive_hosts %}
+        <form method="post" action="{% url 'recon:start_scan' engagement.pk %}">{% csrf_token %}
+            <input type="hidden" name="scan_type" value="subdomain"><input type="hidden" name="target" value="{{ scan.target }}">
+            <button type="submit" class="btn btn-sm">Check which are live</button></form>
+        {% endif %}
+    </div>
+    <p class="text-secondary text-sm mb-3">Public services report these. Some may be gone. Names outside the scope are listed here but not added to the hosts.</p>
+    {% for note in passive_notes %}<p class="text-secondary text-sm mb-3">{{ note }}</p>{% endfor %}
+    {% if passive_hosts %}
+    <div class="table-wrap"><table class="op-table">
+        <thead><tr><th>Name</th><th>Last known address</th><th>Reported by</th></tr></thead>
+        <tbody>
+        {% for row in passive_hosts %}
+        <tr>
+            <td class="text-mono text-sm">{{ row.hostname }}
+                {% if not row.in_scope %}<span class="badge badge-info">Out of scope</span>{% elif row.new %}<span class="badge badge-low">New</span>{% endif %}
+            </td>
+            <td class="text-mono text-sm">{{ row.ip|default:"—" }}</td>
+            <td class="text-sm text-secondary">{{ row.sources|join:", " }}</td>
+        </tr>
+        {% if row.reported.ports or row.reported.cves %}
+        <tr><td colspan="3" class="text-sm text-secondary text-break">
+            {% if row.reported.ports %}<div>Shodan saw ports <span class="text-mono">{{ row.reported.ports|join:", " }}</span></div>{% endif %}
+            {% if row.reported.cves %}<div>Possible CVEs, guessed from version numbers: <span class="text-mono">{{ row.reported.cves|join:", " }}</span></div>{% endif %}
+        </td></tr>
+        {% endif %}
+        {% endfor %}
+        </tbody>
+    </table></div>
+    {% else %}
+    <p class="text-secondary text-sm">No source knows a name here.</p>
+    {% endif %}
+</section>
+{% if passive_urls %}
+<section class="card">
+    <h2 class="card-title mb-2">Archived addresses worth opening</h2>
+    <p class="text-secondary text-sm mb-3">The Wayback Machine has seen these files or tools. They may no longer exist.</p>
+    <ul class="scan-leads">{% for row in passive_urls %}<li><span class="scan-lead-text text-mono text-sm">{{ row.value }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="card">
+    <h2 class="card-title mb-3">Sources</h2>
+    <div class="table-wrap"><table class="op-table">
+        <thead><tr><th>Service</th><th>Answer</th><th>Found</th></tr></thead>
+        <tbody>
+        {% for row in passive_sources %}
+        <tr>
+            <td>{{ row.value }}</td>
+            <td class="text-sm">{% if row.status == 'ok' %}<span class="sig sig--green">Answered</span>{% elif row.status == 'failed' %}<span class="sig sig--red">Incomplete</span>{% else %}<span class="sig sig--gray">Skipped</span>{% endif %}{% if row.detail %} <span class="text-secondary">{{ row.detail }}</span>{% endif %}</td>
+            <td class="text-mono">{{ row.count }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+</section>

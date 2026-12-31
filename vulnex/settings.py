@@ -229,6 +229,15 @@ CACHE_URL = os.environ.get('CACHE_URL', '')
 if CACHE_URL:
     CACHES = {'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': CACHE_URL}}
 
+# Passive recon. Sources without a key here are skipped or use their free limits.
+PASSIVE_API_KEYS = {
+    name: os.environ.get(f'{name.upper()}_API_KEY', '').strip()
+    for name in ('dnsdumpster', 'securitytrails', 'virustotal', 'shodan', 'otx', 'urlscan', 'certspotter', 'hackertarget')
+}
+PASSIVE_DISABLED_SOURCES = {
+    name.strip().lower() for name in os.environ.get('PASSIVE_DISABLED_SOURCES', '').split(',') if name.strip()
+}
+
 # Internal pentests: let scans reach 10/8, 172.16/12 and 192.168/16 addresses that
 # an engagement lists by IP or CIDR. Off by default, because it lets engagement
 # leads probe the network this server is on, including its own database.

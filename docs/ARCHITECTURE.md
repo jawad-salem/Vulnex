@@ -36,6 +36,7 @@ services; read models for the workspace live in selectors.
 - `engagements/selectors.py`: scope, testing, review and retest work queues.
 - `vulns/services/workflow.py`: finding visibility and atomic review transitions.
 - `vulns/services/imports.py` and `merge.py`: import and merge operations.
+- `recon/passive.py`: clients for the public recon sources, one small function each.
 - `recon/services.py` and `leads.py`: job control, host records, and scan results that become findings.
 - `recon/services.py`: host-result merging used by views and Celery workers.
 

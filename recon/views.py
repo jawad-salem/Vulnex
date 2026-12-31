@@ -12,6 +12,7 @@ from engagements.models import ActivityLog
 from .models import ReconScan, DiscoveredHost, ScheduledScan, ScanPipeline
 from .forms import ReconScanForm, NmapImportForm, DiscoveredHostForm, ScheduledScanForm, ScanPipelineForm
 from .parsers import parse_nmap_xml_to_hosts
+from .passive import source_overview
 from .leads import create_finding, leads_with_status
 from .scope import validate_scan, ScopeViolation
 from .services import cancel_job, expire_stale_jobs, merge_host
@@ -70,6 +71,7 @@ def recon_dashboard(request, engagement_pk):
         'open_ports': open_ports,
         'services': len(services),
         'scans_run': scans.count(),
+        'unchecked': sum(host.is_unchecked for host in hosts),
         'running': scans.filter(status__in=('pending', 'running')).count(),
     }
 
@@ -94,6 +96,7 @@ def recon_dashboard(request, engagement_pk):
         'pipeline_count': pipeline_count,
         'pipeline_presets': ScanPipeline.PIPELINE_PRESETS,
         'recon_stats': recon_stats,
+        'passive_sources': source_overview(),
         'can_edit': engagement.user_can_edit(request.user),
         'schedules_run': not settings.CELERY_TASK_ALWAYS_EAGER,
     }
@@ -147,8 +150,18 @@ def scan_detail(request, pk):
     if scan.is_active:
         expire_stale_jobs(scan.engagement)
         scan.refresh_from_db()
+    results = scan.parsed_results if isinstance(scan.parsed_results, list) else []
+    if scan.scan_type == 'passive':
+        context = {
+            'passive_hosts': [row for row in results if row.get('hostname') and not row.get('type')],
+            'passive_urls': [row for row in results if row.get('type') == 'URL'],
+            'passive_sources': [row for row in results if row.get('type') == 'SOURCE'],
+            'passive_notes': [row['note'] for row in results if row.get('note')],
+        }
+    else:
+        context = {}
     return render(request, 'recon/scan_detail.html', {
-        'scan': scan, 'engagement': scan.engagement, 'leads': leads_with_status(scan),
+        **context, 'scan': scan, 'engagement': scan.engagement, 'leads': leads_with_status(scan),
         'can_edit': scan.engagement.user_can_edit(request.user),
     })
 

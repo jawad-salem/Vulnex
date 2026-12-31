@@ -6,6 +6,7 @@ import uuid
 
 class ReconScan(models.Model):
     class ScanType(models.TextChoices):
+        PASSIVE = 'passive', 'Passive Recon'
         PORT_SCAN = 'port_scan', 'Port Scan'
         SUBDOMAIN = 'subdomain', 'Subdomain Enumeration'
         TECH_DETECT = 'tech_detect', 'Technology Detection'
@@ -65,7 +66,7 @@ class ReconScan(models.Model):
                 total += len(result['ports'])
             elif 'directories' in result:
                 total += len(result['directories'])
-            elif 'note' not in result and result.get('type') not in ('INFO', 'CHECK'):
+            elif 'note' not in result and result.get('type') not in ('INFO', 'CHECK', 'SOURCE'):
                 total += 1
         return total
 
@@ -83,11 +84,19 @@ class DiscoveredHost(models.Model):
     ports = models.JSONField(default=list, blank=True)
     technologies = models.JSONField(default=list, blank=True)
     notes = models.TextField(blank=True)
+    passive = models.JSONField(
+        default=dict, blank=True,
+        help_text='What outside services report about this host. Not confirmed by a scan.')
+    verified_at = models.DateTimeField(null=True, blank=True, help_text='When a scan last reached or resolved this host.')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['hostname']
         unique_together = ['engagement', 'hostname']
+
+    @property
+    def is_unchecked(self):
+        return bool(self.passive) and self.verified_at is None
 
     def __str__(self):
         return self.hostname
@@ -141,8 +150,8 @@ class ScanPipeline(models.Model):
     PIPELINE_PRESETS = {
         'full_recon': {
             'name': 'Full Recon',
-            'steps': ['subdomain', 'port_scan', 'tech_detect', 'dir_brute'],
-            'description': 'Find subdomains, then scan ports, detect technology and look for exposed paths on each',
+            'steps': ['passive', 'subdomain', 'port_scan', 'tech_detect', 'dir_brute'],
+            'description': 'Ask public services for known names, check which are live and guess more, then scan ports, detect technology and look for exposed paths on each',
         },
         'web_recon': {
             'name': 'Web Recon',
@@ -156,8 +165,8 @@ class ScanPipeline(models.Model):
         },
         'subdomain_deep': {
             'name': 'Subdomain Deep Dive',
-            'steps': ['subdomain', 'port_scan', 'tech_detect'],
-            'description': 'Find subdomains, then scan ports and detect technology on each',
+            'steps': ['passive', 'subdomain', 'port_scan', 'tech_detect'],
+            'description': 'Ask public services for known names, check which are live and guess more, then scan ports and detect technology on each',
         },
     }
 

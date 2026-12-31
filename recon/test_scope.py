@@ -99,7 +99,7 @@ class ScanExecutionScopeTests(TestCase):
 
     def test_pipeline_rechecks_scope_between_steps(self):
         pipeline = ScanPipeline.objects.create(engagement=self.eng, name='Test', target='example.com', steps=['subdomain', 'port_scan'], started_by=self.user)
-        def discover(target):
+        def discover(target, known=()):
             Engagement.objects.filter(pk=self.eng.pk).update(roe_signed_off=False)
             return []
         ports = Mock()

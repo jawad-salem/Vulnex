@@ -307,8 +307,8 @@ def scan_ports(target: str, ports: str = '') -> list[dict]:
     }]
 
 
-def scan_subdomains(target: str) -> list[dict]:
-    """Enumerate subdomains by DNS resolution."""
+def scan_subdomains(target: str, known=()) -> list[dict]:
+    """Resolve a list of common names, plus names that are already known."""
     target = _host_of(target)
     # Refuses a base domain on an internal address.
     _validate_target(target)
@@ -316,9 +316,8 @@ def scan_subdomains(target: str) -> list[dict]:
     found = []
     policy = _ACTIVE_SCOPE.get()
 
-    def _try_resolve(sub):
+    def _try_resolve(fqdn):
         # Runs in worker threads, where _ACTIVE_SCOPE is not set: use `policy`.
-        fqdn = f'{sub}.{target}'
         try:
             if policy:
                 policy.check(fqdn)
@@ -333,16 +332,17 @@ def scan_subdomains(target: str) -> list[dict]:
         return {'hostname': fqdn, 'ip': ip}
 
     # Some domains answer for every name. Such an answer proves nothing.
-    wildcard = _try_resolve(f'vulnex-{secrets.token_hex(6)}')
+    wildcard = _try_resolve(f'vulnex-{secrets.token_hex(6)}.{target}')
 
-    with ThreadPoolExecutor(max_workers=20) as executor:
+    with ThreadPoolExecutor(max_workers=40) as executor:
         futures = {
-            executor.submit(_try_resolve, sub): sub
-            for sub in SUBDOMAIN_WORDLIST
+            executor.submit(_try_resolve, name): name
+            for name in dict.fromkeys([*known, *(f'{word}.{target}' for word in SUBDOMAIN_WORDLIST)])
         }
         for future in as_completed(futures):
             result = future.result()
-            if result and not (wildcard and result['ip'] == wildcard['ip']):
+            # A known name has other proof that it exists.
+            if result and (futures[future] in known or not (wildcard and result['ip'] == wildcard['ip'])):
                 found.append(result)
 
     # Also check the base domain itself
@@ -357,7 +357,7 @@ def scan_subdomains(target: str) -> list[dict]:
 
     found.sort(key=lambda x: x['hostname'])
     if wildcard:
-        found.append({'note': f'*.{target} resolves to {wildcard["ip"]} for any name. Names with that address were left out.'})
+        found.append({'note': f'*.{target} resolves to {wildcard["ip"]} for any name. Guessed names with that address were left out.'})
     return found
 
 
@@ -747,7 +747,19 @@ def bruteforce_dirs(target: str) -> list[dict]:
 
 
 # ── Main dispatcher ──
+def passive_recon(target: str, known=()) -> list[dict]:
+    from .passive import collect
+    return collect(target, policy=_ACTIVE_SCOPE.get(), known=known)
+
+
+def _known_names(engagement_id, domain):
+    from .models import DiscoveredHost
+    names = DiscoveredHost.objects.filter(engagement_id=engagement_id).values_list('hostname', flat=True)
+    return [name.lower() for name in names if name.lower() == domain or name.lower().endswith('.' + domain)]
+
+
 SCANNERS = {
+    'passive': passive_recon,
     'port_scan': scan_ports,
     'subdomain': scan_subdomains,
     'tech_detect': detect_technologies,
@@ -765,6 +777,8 @@ def run_scan(scan_type: str, target: str, *, engagement_id, options=None) -> lis
     if not scanner:
         raise ValueError(f'Unknown scan type: {scan_type}')
     extra = {'ports': options['ports']} if scan_type == 'port_scan' and (options or {}).get('ports') else {}
+    if scan_type in ('passive', 'subdomain'):
+        extra['known'] = _known_names(engagement_id, target)
     token = _ACTIVE_SCOPE.set(policy)
     try:
         return scanner(target, **extra)

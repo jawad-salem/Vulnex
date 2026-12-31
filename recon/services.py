@@ -48,6 +48,8 @@ def merge_ports(existing, new):
 @transaction.atomic
 def merge_host(engagement, scan, result):
     """Merge scan result into DiscoveredHost without overwriting other scan data."""
+    if result.get('in_scope') is False:
+        return
     if result.get('type'):
         # DNS rows describe many names. Only an A record says something about the host.
         if result['type'] != 'A':
@@ -59,7 +61,20 @@ def merge_host(engagement, scan, result):
     host, _ = DiscoveredHost.objects.select_for_update().get_or_create(
         engagement=engagement, hostname=hostname[:500], defaults={'scan': scan},
     )
-    host.ip_address = host.ip_address or result.get('ip') or None
+    if 'sources' in result:
+        # Someone else's report. It adds to the host and never replaces what a scan saw.
+        host.passive = {
+            'sources': sorted({*host.passive.get('sources', []), *result['sources']}),
+            'reported': result.get('reported') or host.passive.get('reported') or {},
+            'seen_at': timezone.now().isoformat(),
+        }
+        host.ip_address = host.ip_address or result.get('ip') or None
+        host.save()
+        return
+    if result.get('ip'):
+        if host.is_unchecked or not host.ip_address:
+            host.ip_address = result['ip']
+        host.verified_at = timezone.now()
     host.ports = merge_ports(host.ports, result.get('ports') or [])
     known = {name.lower() for name in host.technologies}
     for name in result.get('technologies') or []:

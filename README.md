@@ -128,7 +128,8 @@ scans. It is not an electronic client signature.
 
 #### Assets and recon
 
-Find hosts, services, weak headers, exposed files and spoofable email domains,
+Collect subdomains from certificate logs, DNSDumpster, Shodan, web archives and other
+public sources without touching the target. Then find live hosts, services, weak headers, exposed files and spoofable email domains,
 run pipelines, or import Nmap XML. A result can become a draft finding with the
 response attached as evidence. See [scanner scope rules and limits](docs/SCAN_SCOPE.md).
 
@@ -229,6 +230,8 @@ Celery broker, tasks run eagerly; use Redis and Celery workers for background jo
 | `CACHE_URL` | Redis address for rate limits shared by all web workers; Compose sets it. |
 | `TRUSTED_PROXY_COUNT` | Reverse proxies in front of Vulnex; defaults to 0, which ignores `X-Forwarded-For`. |
 | `SCAN_ALLOW_PRIVATE_TARGETS` | Lets scans reach private addresses listed in scope, for internal tests; defaults to false. |
+| `DNSDUMPSTER_API_KEY`, `SHODAN_API_KEY` and others | Keys for passive recon sources. See [passive recon](docs/SCAN_SCOPE.md#passive-recon). |
+| `PASSIVE_DISABLED_SOURCES` | Passive recon services never to contact. |
 | `SEED_DEMO` | Docker demo seeding; use `0` for a clean install. |
 | `DJANGO_BOOTSTRAP_PASSWORD` | Docker administrator bootstrap; leave blank to create an account manually. |
 
