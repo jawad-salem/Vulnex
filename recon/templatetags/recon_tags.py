@@ -4,7 +4,7 @@ register = template.Library()
 
 STEP_LABELS = {
     'port_scan': 'Port Scan',
-    'subdomain': 'Subdomain Enumeration',
+    'subdomain': 'Live Host Check',
     'tech_detect': 'Technology Detection',
     'dir_brute': 'Directory Bruteforce',
     'dns_enum': 'DNS Enumeration',

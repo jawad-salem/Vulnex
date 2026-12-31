@@ -140,13 +140,27 @@ class ScannerRuleTests(SimpleTestCase):
             with self.subTest(bad), self.assertRaises(ValueError):
                 scanners.parse_ports(bad)
 
-    def test_wildcard_dns_is_not_reported_as_hosts(self):
+    def test_live_check_resolves_known_names_only(self):
+        asked = []
+
         def resolve(name):
-            return '8.8.4.4' if name == 'api.example.com' else '8.8.8.8'
+            asked.append(name)
+            if name == 'api.example.com':
+                return '8.8.4.4'
+            raise socket.gaierror(socket.EAI_NONAME, 'no such name')
         with patch.object(scanners.socket, 'gethostbyname', side_effect=resolve):
-            found = scanners.scan_subdomains('example.com')
-        self.assertEqual([r['hostname'] for r in found if 'hostname' in r], ['api.example.com', 'example.com'])
-        self.assertIn('any name', found[-1]['note'])
+            found = scanners.check_live_hosts('example.com', known=['api.example.com', 'gone.example.com'])
+        # The main domain has no address here, and the names below it still count.
+        self.assertEqual(found, [{'hostname': 'api.example.com', 'ip': '8.8.4.4'}])
+        self.assertEqual({name for name in asked if not name.startswith('vulnex-')},
+                         {'example.com', 'api.example.com', 'gone.example.com'})
+
+    def test_live_check_reports_wildcards_and_outages(self):
+        with patch.object(scanners.socket, 'gethostbyname', return_value='8.8.8.8'):
+            self.assertIn('any name', scanners.check_live_hosts('example.com')[-1]['note'])
+        outage = socket.gaierror(socket.EAI_AGAIN, 'try again')
+        with patch.object(scanners.socket, 'gethostbyname', side_effect=outage), self.assertRaisesRegex(ValueError, 'did not answer'):
+            scanners.check_live_hosts('example.com')
 
     def test_redirects_stay_on_the_site(self):
         for location, leaves in (('https://site.test/', 'https://site.test/'), ('http://169.254.169.254/x', 'http://169.254.169.254/x'), ('/home', '')):

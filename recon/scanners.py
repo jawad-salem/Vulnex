@@ -39,20 +39,6 @@ COMMON_PORTS = {
     9200: 'elasticsearch', 9443: 'https-alt', 10250: 'kubelet', 11211: 'memcached', 27017: 'mongodb',
 }
 
-# ── Subdomain wordlist ──
-SUBDOMAIN_WORDLIST = [
-    'www', 'mail', 'ftp', 'api', 'dev', 'staging', 'test', 'admin',
-    'portal', 'blog', 'shop', 'store', 'app', 'secure', 'vpn',
-    'remote', 'ns1', 'ns2', 'mx', 'smtp', 'pop', 'imap', 'webmail',
-    'cpanel', 'whm', 'autodiscover', 'autoconfig', 'cdn', 'media',
-    'static', 'assets', 'img', 'images', 'docs', 'wiki', 'git',
-    'gitlab', 'jenkins', 'ci', 'jira', 'confluence', 'grafana',
-    'monitor', 'status', 'dashboard', 'sso', 'auth', 'login',
-    'register', 'beta', 'demo', 'sandbox', 'internal', 'intranet',
-    'backup', 'db', 'database', 'redis', 'elastic', 'kibana',
-    'm', 'mobile', 'ws', 'socket', 'proxy', 'gateway', 'edge',
-]
-
 # ── Common directories ──
 COMMON_DIRS = [
     '/', '/robots.txt', '/sitemap.xml', '/.env', '/.git/HEAD',
@@ -307,14 +293,11 @@ def scan_ports(target: str, ports: str = '') -> list[dict]:
     }]
 
 
-def scan_subdomains(target: str, known=()) -> list[dict]:
-    """Resolve a list of common names, plus names that are already known."""
+def check_live_hosts(target: str, known=()) -> list[dict]:
+    """Resolve the domain and the names already known below it. Guesses nothing."""
     target = _host_of(target)
-    # Refuses a base domain on an internal address.
-    _validate_target(target)
-
-    found = []
     policy = _ACTIVE_SCOPE.get()
+    unanswered = []
 
     def _try_resolve(fqdn):
         # Runs in worker threads, where _ACTIVE_SCOPE is not set: use `policy`.
@@ -324,40 +307,29 @@ def scan_subdomains(target: str, known=()) -> list[dict]:
             ip = socket.gethostbyname(fqdn)
             if policy:
                 policy.check_address(fqdn, ip)
-        except (socket.gaierror, ScopeViolation):
+        except socket.gaierror as exc:
+            if exc.errno == socket.EAI_AGAIN:
+                unanswered.append(fqdn)
             return None
-        # Drop subdomains that resolve to internal IPs (split-horizon DNS).
+        except ScopeViolation:
+            return None
+        # Drop names that resolve to internal IPs (split-horizon DNS).
         if _is_internal_ip(ip):
             return None
         return {'hostname': fqdn, 'ip': ip}
 
-    # Some domains answer for every name. Such an answer proves nothing.
-    wildcard = _try_resolve(f'vulnex-{secrets.token_hex(6)}.{target}')
-
     with ThreadPoolExecutor(max_workers=40) as executor:
-        futures = {
-            executor.submit(_try_resolve, name): name
-            for name in dict.fromkeys([*known, *(f'{word}.{target}' for word in SUBDOMAIN_WORDLIST)])
-        }
-        for future in as_completed(futures):
-            result = future.result()
-            # A known name has other proof that it exists.
-            if result and (futures[future] in known or not (wildcard and result['ip'] == wildcard['ip'])):
-                found.append(result)
+        names = sorted({target, *known})
+        found = [result for result in executor.map(_try_resolve, names) if result]
+    if not found and unanswered:
+        raise ValueError('The DNS server did not answer, so nothing is known about these names.')
 
-    # Also check the base domain itself
-    try:
-        base_ip = socket.gethostbyname(target)
-        if policy:
-            policy.check_address(target, base_ip)
-        if not _is_internal_ip(base_ip):
-            found.insert(0, {'hostname': target, 'ip': base_ip})
-    except (socket.gaierror, ScopeViolation):
-        pass
-
-    found.sort(key=lambda x: x['hostname'])
+    # Some domains answer for every name. A random one shows whether this is one.
+    wildcard = _try_resolve(f'vulnex-{secrets.token_hex(6)}.{target}')
     if wildcard:
-        found.append({'note': f'*.{target} resolves to {wildcard["ip"]} for any name. Guessed names with that address were left out.'})
+        found.append({'note': f'*.{target} resolves to {wildcard["ip"]} for any name, so that address alone does not prove a host exists.'})
+    elif not found:
+        found.append({'note': 'None of the known names resolves. Run passive recon first if it has not run yet.'})
     return found
 
 
@@ -761,7 +733,7 @@ def _known_names(engagement_id, domain):
 SCANNERS = {
     'passive': passive_recon,
     'port_scan': scan_ports,
-    'subdomain': scan_subdomains,
+    'subdomain': check_live_hosts,
     'tech_detect': detect_technologies,
     'dns_enum': enum_dns,
     'whois': lookup_whois,

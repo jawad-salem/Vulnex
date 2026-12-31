@@ -5,9 +5,9 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from accounts.models import User
 from engagements.models import Engagement, EngagementMember
-from .models import ReconScan, ScheduledScan, ScanPipeline
+from .models import DiscoveredHost, ReconScan, ScheduledScan, ScanPipeline
 from .scope import ScanScope, ScopeViolation
-from .scanners import run_scan, scan_ports, scan_subdomains
+from .scanners import check_live_hosts, run_scan, scan_ports
 from .tasks import run_scan_async, run_scheduled_scan, run_pipeline
 
 
@@ -120,14 +120,16 @@ class ScanExecutionScopeTests(TestCase):
             with self.assertRaises(ScopeViolation): run_scan('port_scan', 'example.com', engagement_id=self.eng.pk)
         probe.assert_not_called()
 
-    def test_subdomain_enumeration_does_not_broaden_to_parent(self):
+    def test_live_check_does_not_broaden_to_parent(self):
         def resolve_known_names(name):
             if 'vulnex-' in name:
                 raise socket.gaierror
             return '93.184.216.34'
 
         Engagement.objects.filter(pk=self.eng.pk).update(in_scope='api.example.com\n*.api.example.com', out_of_scope='private.api.example.com')
-        with patch.dict('recon.scanners.SCANNERS', {'subdomain':scan_subdomains}), patch('recon.scanners.SUBDOMAIN_WORDLIST', ['www', 'private']), patch('recon.scanners.socket.gethostbyname', side_effect=resolve_known_names) as resolve:
+        for name in ('www.api.example.com', 'private.api.example.com', 'www.example.com'):
+            DiscoveredHost.objects.create(engagement=self.eng, hostname=name)
+        with patch.dict('recon.scanners.SCANNERS', {'subdomain':check_live_hosts}), patch('recon.scanners.socket.gethostbyname', side_effect=resolve_known_names) as resolve:
             results = run_scan('subdomain', 'api.example.com', engagement_id=self.eng.pk)
         queried = [call.args[0] for call in resolve.call_args_list]
         self.assertNotIn('example.com', queried)

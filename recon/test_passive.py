@@ -184,13 +184,13 @@ class PassiveScanTests(TestCase):
         host.refresh_from_db()
         self.assertEqual((host.ip_address, len(host.ports)), ('1.1.1.1', 1))
 
-    def test_live_check_resolves_names_the_word_list_would_miss(self):
+    def test_live_check_confirms_known_names_without_guessing(self):
         DiscoveredHost.objects.create(engagement=self.eng, hostname='zx81-legacy.example.com', passive={'sources': ['crt.sh']})
         scan = ReconScan.objects.create(engagement=self.eng, scan_type='subdomain', target='example.com')
         with patch('recon.scanners.socket.gethostbyname', return_value='8.8.8.8'):
             run_scan_async(str(scan.pk))
         self.assertFalse(DiscoveredHost.objects.get(hostname='zx81-legacy.example.com').is_unchecked)
-        # Every name answers with the same address, so guessed names prove nothing.
+        # www exists on most domains, but nobody reported it here.
         self.assertFalse(self.eng.discovered_hosts.filter(hostname='www.example.com').exists())
 
     def test_pipeline_scans_live_names_up_to_a_limit(self):

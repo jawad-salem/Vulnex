@@ -42,8 +42,8 @@ starts nothing new. A job no worker finished within an hour is marked failed.
 - Port scans check common TCP ports, or up to 1024 that you choose.
 - HTTPS probes connect to the address that was checked and name the site in the TLS
   handshake. A redirect to another host is recorded, never followed.
-- Pages that look like the site's answer for an unknown address are left out, and so
-  are subdomains that only match a wildcard DNS record.
+- Pages that look like the site's answer for an unknown address are left out. The live
+  host check says when a wildcard DNS record answers for every name.
 
 - A running scanner uses its current policy snapshot. Changing scope does not
   cancel an already-running probe; subsequent dispatches recheck the current scope.
@@ -79,7 +79,8 @@ Each service has its own limits and terms. Some free plans exclude commercial wo
 check them before a paid engagement and disable what you may not use.
 
 - Names in scope join the host list as "not checked". Names out of scope are only shown.
-- "Check which are live" resolves the known names together with a list of common ones.
+- "Check which are live" (the Live Host Check scan) resolves the names already in the host
+  list. Vulnex does not guess subdomains from a word list.
 - Reported ports, software and CVEs stay separate from what a scan saw. The CVEs are
   guesses from version numbers and never become findings by themselves.
 - Archived addresses are listed without their query string, which can hold tokens.

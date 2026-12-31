@@ -8,7 +8,7 @@ class ReconScan(models.Model):
     class ScanType(models.TextChoices):
         PASSIVE = 'passive', 'Passive Recon'
         PORT_SCAN = 'port_scan', 'Port Scan'
-        SUBDOMAIN = 'subdomain', 'Subdomain Enumeration'
+        SUBDOMAIN = 'subdomain', 'Live Host Check'
         TECH_DETECT = 'tech_detect', 'Technology Detection'
         DIR_BRUTE = 'dir_brute', 'Directory Bruteforce'
         DNS_ENUM = 'dns_enum', 'DNS Enumeration'
@@ -136,7 +136,7 @@ class ScheduledScan(models.Model):
 
 class ScanPipeline(models.Model):
     """Chain multiple scan types to run sequentially on a target.
-    e.g. subdomain enum → port scan each subdomain → tech detect each host.
+    e.g. passive recon → live host check → port scan each host → tech detect each host.
     """
 
     class Status(models.TextChoices):
@@ -151,7 +151,7 @@ class ScanPipeline(models.Model):
         'full_recon': {
             'name': 'Full Recon',
             'steps': ['passive', 'subdomain', 'port_scan', 'tech_detect', 'dir_brute'],
-            'description': 'Ask public services for known names, check which are live and guess more, then scan ports, detect technology and look for exposed paths on each',
+            'description': 'Ask public services for known names, check which are live, then scan ports, detect technology and look for exposed paths on each',
         },
         'web_recon': {
             'name': 'Web Recon',
@@ -166,7 +166,7 @@ class ScanPipeline(models.Model):
         'subdomain_deep': {
             'name': 'Subdomain Deep Dive',
             'steps': ['passive', 'subdomain', 'port_scan', 'tech_detect'],
-            'description': 'Ask public services for known names, check which are live and guess more, then scan ports and detect technology on each',
+            'description': 'Ask public services for known names, check which are live, then scan ports and detect technology on each',
         },
     }
 
